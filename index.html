@@ -778,6 +778,8 @@ td .ref{font-weight:700;color:var(--blue)}
 .dash-kpi-row-5 .kpi-target-card b{font-size:26px!important}
 .dash-kpi-row-5 .kpi-target-card small{font-size:12.5px!important}
 .dash-kpi-row-5 .kpi-target-card b.kpi-big-center,.dash-kpi-row-6 .kpi-target-card b.kpi-big-center{font-size:46px!important;line-height:1}
+.dash-kpi-row-5 .kpi-target-card b.kpi-val-lg,.dash-kpi-row-6 .kpi-target-card b.kpi-val-lg{font-size:38px!important;line-height:1}
+.dash-kpi-row-5 .kpi-target-card b.kpi-val-lg small,.dash-kpi-row-6 .kpi-target-card b.kpi-val-lg small{font-size:20px!important}
 @media(max-width:1024px){.dash-kpi-row-6,.dash-kpi-row-5{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:680px){.dash-kpi-row-6,.dash-kpi-row-5{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
@@ -2675,7 +2677,8 @@ function renderDashKpiCard({
   subtitle = '',
   accent = '#2563EB',
   icon = '',
-  bigCentered = false
+  bigCentered = false,
+  valueBig = false
 }) {
   const valNum = parseFloat(String(value).replace(/\s/g, '').replace(',', '.'));
   const targetNum = target != null ? parseFloat(String(target).replace(/\s/g, '').replace(',', '.')) : null;
@@ -2731,7 +2734,7 @@ function renderDashKpiCard({
       ${objBadge}
     </div>
     <div style="display:flex;align-items:${bigCentered ? 'center' : 'baseline'};justify-content:${bigCentered ? 'center' : 'space-between'};flex-wrap:wrap;gap:8px;margin:${bigCentered ? '8px 0' : '2px 0'};${bigCentered ? 'flex:1' : ''}">
-      <b class="${bigCentered ? 'kpi-big-center' : ''}" style="font-size:${bigCentered ? '46px' : '30px'};font-family:var(--cond);color:var(--text);line-height:1.05;${bigCentered ? 'text-align:center;width:100%' : ''}">${value}${unit ? ` <small style="font-size:14.5px;font-weight:600;color:var(--muted)">${unit}</small>` : ''}</b>
+      <b class="${bigCentered ? 'kpi-big-center' : (valueBig ? 'kpi-val-lg' : '')}" style="font-size:${bigCentered ? '46px' : (valueBig ? '38px' : '30px')};font-family:var(--cond);color:var(--text);line-height:1.05;${bigCentered ? 'text-align:center;width:100%' : ''}">${value}${unit ? ` <small style="font-size:${valueBig ? '20px' : '14.5px'};font-weight:600;color:var(--muted)">${unit}</small>` : ''}</b>
       ${showTrend ? renderTrendPill(delta, higherIsBetter, deltaUnit) : ''}
     </div>
     ${barHtml}
@@ -3001,9 +3004,10 @@ function renderDashTransit(cS, sObj, period) {
   <!-- 1. INDICATEURS CLÉS TRANSIT -->
   <div class="dash-kpi-row-5">
    ${renderDashKpiCard({
-     title: 'Taux Ops On Time (%)',
+     title: 'Ops On Time (%)',
      value: tauxOnTime,
      unit: '%',
+     valueBig: true,
      target: 100,
      targetDisplay: '100%',
      higherIsBetter: true,
@@ -3035,7 +3039,7 @@ function renderDashTransit(cS, sObj, period) {
      icon: '⏳'
    })}
    ${renderDashKpiCard({
-     title: 'Nbre de TC traités',
+     title: 'TC traités',
      value: tcTraites,
      unit: 'TC',
      target: 50,
@@ -3169,7 +3173,6 @@ function renderDashTransit(cS, sObj, period) {
      </h3>
      <small class="muted">Conteneurs en risque de surstarie, stagnation > 3 jours ou navires en attente ATA.</small>
     </div>
-    <button class="btn small primary" data-act="newDossier">+ Nouveau dossier transit</button>
    </div>
    <div class="tablewrap" style="margin:0">
     <table>
