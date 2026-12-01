@@ -3081,7 +3081,7 @@ function renderDashTransit(cS, sObj, period) {
       delta: -0.6,
       deltaUnit: ' j',
       showTrend: true,
-      subtitle: `${opMiseLiv.count} dossier${opMiseLiv.count > 1 ? 's' : ''}`,
+      subtitle: '<strong style="color:var(--text)">Mode de calcul :</strong> Mise en livraison − Date ATA',
       accent: '#2563EB',
       icon: '🚚'
     })}
@@ -3093,7 +3093,7 @@ function renderDashTransit(cS, sObj, period) {
       delta: -0.2,
       deltaUnit: ' j',
       showTrend: true,
-      subtitle: `${opReception.count} dossier${opReception.count > 1 ? 's' : ''}`,
+      subtitle: '<strong style="color:var(--text)">Mode de calcul :</strong> Date de réception − Mise en livraison',
       accent: '#0284C7',
       icon: '📥'
     })}
@@ -3105,7 +3105,7 @@ function renderDashTransit(cS, sObj, period) {
       delta: -0.4,
       deltaUnit: ' j',
       showTrend: true,
-      subtitle: `${opDepotage.count} dossier${opDepotage.count > 1 ? 's' : ''}`,
+      subtitle: '<strong style="color:var(--text)">Mode de calcul :</strong> Date de dépotage − Date de réception',
       accent: '#0D9488',
       icon: '📦'
     })}
@@ -3117,7 +3117,7 @@ function renderDashTransit(cS, sObj, period) {
       delta: 0.5,
       deltaUnit: ' j',
       showTrend: true,
-      subtitle: `${opMailRecup.count} dossier${opMailRecup.count > 1 ? 's' : ''}`,
+      subtitle: '<strong style="color:var(--text)">Mode de calcul :</strong> Mail de récupération − Date de dépotage',
       accent: '#6366F1',
       icon: '✉️'
     })}
@@ -3129,7 +3129,7 @@ function renderDashTransit(cS, sObj, period) {
       delta: -0.8,
       deltaUnit: ' j',
       showTrend: true,
-      subtitle: `${opRecup.count} dossier${opRecup.count > 1 ? 's' : ''}`,
+      subtitle: '<strong style="color:var(--text)">Mode de calcul :</strong> Date de récupération − Mail de récupération',
       accent: '#7C3AED',
       icon: '🔄'
     })}
