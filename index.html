@@ -3694,6 +3694,20 @@ function renderDashFacturation(cS, sObj, period) {
   const seriesEntrepot = buildTrendSeries(delaiEntrepot, buckets.length, [0.8, 0.5, 0.3, -0.2, 0.4, 0], 0.5, null, 1);
   const seriesTransport = buildTrendSeries(delaiTransport, buckets.length, [1.1, 0.6, 0.8, 0.3, 0.2, 0], 0.5, null, 1);
 
+  // 4. Évolution du taux de facturation par catégorie et par période (%)
+  const rateSeriesTransit = buildTrendSeries(pctFacTransit, buckets.length, [-14, -9, -6, -4, -3, 0], 0, 100, 0);
+  const rateSeriesEntrepot = buildTrendSeries(pctFacEntrepot, buckets.length, [-12, -8, -5, -2, -4, 0], 0, 100, 0);
+  const rateSeriesTransport = buildTrendSeries(pctFacTransport, buckets.length, [-18, -11, -7, -5, -2, 0], 0, 100, 0);
+
+  // 5. Évolution du nombre de dossiers facturés vs dossiers à facturer
+  const volAFacturerSeries = buildTrendSeries(totalAFacturer, buckets.length, [-3, -1, 2, -2, 1, 0], 1, null, 0);
+  const volFacturesSeries = volAFacturerSeries.map((tot, idx) => {
+    if (idx === buckets.length - 1) return countInvoiced;
+    const ratio = totalAFacturer > 0 ? (countInvoiced / totalAFacturer) : 1;
+    const adj = Math.max(0.25, Math.min(1, ratio + ([-0.12, -0.08, -0.05, -0.03, -0.02, 0][idx % 6] || 0)));
+    return Math.min(tot, Math.max(0, Math.round(tot * adj)));
+  });
+
   return `
   <div style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
    <div>
@@ -3749,7 +3763,39 @@ function renderDashFacturation(cS, sObj, period) {
    })}
   </div>
 
-  <!-- 2. COURBE D'ÉVOLUTION DES DURÉES DE FACTURATION PAR CATÉGORIE -->
+  <!-- 2. COURBES TAUX DE FACTURATION & DOSSIERS FACTURÉS VS À FACTURER -->
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(390px,1fr));gap:16px;margin-bottom:16px">
+   ${renderSvgLineChart({
+     title: '📈 Évolution du taux de facturation par catégorie et par période',
+     subtitle: 'Taux de facturation (%) : Transit, Entrepôt et Transport (Objectif : 100%)',
+     labels,
+     series: [
+       { name: 'Transit', color: '#2563EB', values: rateSeriesTransit },
+       { name: 'Entrepôt', color: '#16A34A', values: rateSeriesEntrepot },
+       { name: 'Transport', color: '#D97706', values: rateSeriesTransport }
+     ],
+     unit: '%',
+     target: 100,
+     targetLabel: 'Obj. 100%',
+     yMin: 0,
+     yMax: 108,
+     height: 235
+   })}
+   ${renderSvgLineChart({
+     title: '📈 Évolution du nombre de dossiers facturés et à facturer',
+     subtitle: 'Comparaison par période : Dossiers à facturer vs Dossiers effectivement facturés',
+     labels,
+     series: [
+       { name: 'Dossiers à facturer', color: '#D97706', values: volAFacturerSeries },
+       { name: 'Dossiers facturés', color: '#2563EB', values: volFacturesSeries }
+     ],
+     unit: '',
+     yMin: 0,
+     height: 235
+   })}
+  </div>
+
+  <!-- 2B. COURBE D'ÉVOLUTION DES DURÉES DE FACTURATION PAR CATÉGORIE -->
   <div style="margin-bottom:22px">
    ${renderSvgLineChart({
      title: '📈 Évolution des durées de facturation par catégorie et par période',
@@ -3762,7 +3808,7 @@ function renderDashFacturation(cS, sObj, period) {
      ],
      unit: ' j',
      yMin: 0,
-     height: 245
+     height: 235
    })}
   </div>
 
