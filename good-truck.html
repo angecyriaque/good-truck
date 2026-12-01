@@ -10347,7 +10347,7 @@ document.addEventListener('click',e=>{
  if(!e.target.closest('#bell')&&!e.target.closest('#notif'))$('#notif').classList.remove('open');
  const a=e.target.closest('[data-act]');if(!a)return;const id=a.dataset.id;
  const A={
-  closeDrawer,closeModal,newDossier,newMove,inventaire,newLavage,
+  closeDrawer,closeModal,newDossier,newMove,inventaire,newLavage,openDossier:()=>openDossier(id,false),
   openLoginModal:()=>openLoginModal(),
   logout:()=>{S.me='guest';persist();toast('Déconnexion effectuée. Mode consultation libre actif.','info');render();},
   newTransfertInterSite:()=>newTransfertInterSite(),
