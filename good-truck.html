@@ -3672,8 +3672,14 @@ function renderDashFacturation(cS, sObj, period) {
   const delaisValides = allInvoices.map(i => i.delaiFacture).filter(d => d != null && d >= 0);
   const avgDelaiFac = delaisValides.length ? +(delaisValides.reduce((a, b) => a + b, 0) / delaisValides.length).toFixed(1) : 2.4;
 
-  // 2. Volume de facturation (taux de facturation %) | Obj: 100%
-  const volumeFacPct = totalAFacturer ? Math.round((countInvoiced / totalAFacturer) * 100) : 100;
+  // 2. Taux de facturation globale (%) & Volume de facturation | Obj: 100%
+  const tauxFacGlobal = totalAFacturer ? Math.round((countInvoiced / totalAFacturer) * 100) : 100;
+  const facTransitCount = allInvoices.filter(i => i.category === 'transit').length;
+  const facEntrepotCount = allInvoices.filter(i => i.category === 'entrepot').length;
+  const facTransportCount = allInvoices.filter(i => i.category === 'transport').length;
+  const pctFacTransit = (facTransitCount + transitPending.length) ? Math.round((facTransitCount / (facTransitCount + transitPending.length)) * 100) : 100;
+  const pctFacEntrepot = (facEntrepotCount + entrepotPending.length) ? Math.round((facEntrepotCount / (facEntrepotCount + entrepotPending.length)) * 100) : 100;
+  const pctFacTransport = (facTransportCount + transportPending.length) ? Math.round((facTransportCount / (facTransportCount + transportPending.length)) * 100) : 100;
 
   // 3. Courbe d'évolution des durées de facturation par catégorie et par période (Entrepôt, Transit, Transport)
   const avgCatDelai = (cat, fallback) => {
@@ -3694,12 +3700,41 @@ function renderDashFacturation(cS, sObj, period) {
     <h2 style="margin:0;font-size:21px;color:#0369A1;display:flex;align-items:center;gap:8px">
      <span>💳</span> Tableau de bord Facturation · ${esc(sObj.name)}
     </h2>
-    <small class="muted">Délai moyen de facturation, volume de facturation (Objectif 100%) et évolution des durées par catégorie.</small>
+    <small class="muted">Taux de facturation globale, délai moyen, volume de facturation (Objectif 100%) et évolution des durées par catégorie.</small>
    </div>
   </div>
 
   <!-- 1. INDICATEURS CLÉS FACTURATION -->
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:20px">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-bottom:20px">
+   ${renderDashKpiCard({
+     title: 'Taux de facturation globale (%)',
+     value: tauxFacGlobal,
+     unit: '%',
+     valueBig: true,
+     target: 100,
+     targetDisplay: '100%',
+     higherIsBetter: true,
+     delta: 6.5,
+     deltaUnit: ' pts',
+     showTrend: true,
+     subtitle: `Transit : ${pctFacTransit}% · Entrepôt : ${pctFacEntrepot}% · Transport : ${pctFacTransport}%`,
+     accent: '#0369A1',
+     icon: '🎯'
+   })}
+   ${renderDashKpiCard({
+     title: 'Volume de facturation',
+     value: countInvoiced,
+     unit: `/ ${totalAFacturer}`,
+     target: totalAFacturer || 1,
+     targetDisplay: '100%',
+     higherIsBetter: true,
+     delta: 8.0,
+     deltaUnit: '%',
+     showTrend: true,
+     subtitle: `${countInvoiced} facturés · ${totalPending} en attente`,
+     accent: '#2563EB',
+     icon: '📑'
+   })}
    ${renderDashKpiCard({
      title: 'Délai moyen de facturation',
      value: avgDelaiFac,
@@ -3711,20 +3746,6 @@ function renderDashFacturation(cS, sObj, period) {
      subtitle: `Transit : ${delaiTransit} j · Entrepôt : ${delaiEntrepot} j · Transport : ${delaiTransport} j`,
      accent: '#0284C7',
      icon: '⏱️'
-   })}
-   ${renderDashKpiCard({
-     title: 'Volume de facturation',
-     value: volumeFacPct,
-     unit: '%',
-     target: 100,
-     targetDisplay: '100%',
-     higherIsBetter: true,
-     delta: 6.5,
-     deltaUnit: ' pts',
-     showTrend: true,
-     subtitle: `${countInvoiced} dossiers facturés / ${totalAFacturer} dossiers à facturer (${totalPending} en attente)`,
-     accent: '#2563EB',
-     icon: '📑'
    })}
   </div>
 
