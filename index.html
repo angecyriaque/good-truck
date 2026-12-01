@@ -1727,7 +1727,7 @@ function save(label,fn,btn){
   let res;try{res=fn()}catch(e){res=e.message}
   if(btn){try{btn.disabled=false;btn.textContent=btn.dataset.l}catch(e){}}
   if(typeof res==='string'){toast(res,'bad');r(false);return}
-  persist();toast(label,'ok');render();r(true)},60));
+  persist();toast(label,'ok');render();setTimeout(()=>refreshOpenDrawer(),20);r(true)},15));
 }
 
 /* ===================== Règles métier ===================== */
@@ -1973,6 +1973,20 @@ function renderHeader(){
 }
 const alertRow=(x,i,p)=>`<button class="alert" data-alert="${i}"><span class="ico b-${x.k}" aria-hidden="true">${x.ic}</span><span><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span></button>`;
 function hero(sc,title,desc,facts='',slim=false){return `<section class="hero${slim?' slim':''}"><div><h1>${title}</h1><p>${desc}</p>${facts?`<div class="facts">${facts}</div>`:''}</div>${scene(sc)}</section>`}
+let _drawerDossierId = null, _drawerEdit = false, _inDrawerRefresh = false;
+function refreshOpenDrawer() {
+ if (_inDrawerRefresh) return;
+ const dr = $('#drawer');
+ if (dr && dr.classList.contains('open') && _drawerDossierId && !_drawerEdit) {
+  const prevTop = dr.scrollTop || 0;
+  _inDrawerRefresh = true;
+  try {
+   openDossier(_drawerDossierId, false, true);
+   dr.scrollTop = prevTop;
+  } catch (e) { console.warn('refreshOpenDrawer err:', e); }
+  _inDrawerRefresh = false;
+ }
+}
 function render(){
  try {
   document.documentElement.setAttribute('data-site', curSite());
@@ -1998,7 +2012,7 @@ function render(){
    <button class="btn primary" onclick="goTab('dashboard')">Retour au Tableau de bord</button>
   </div>`;
  }
- if(tab==='dashboard'){ try{ drawCharts(); }catch(e){ console.error("Erreur graphiques:", e); } }
+ refreshOpenDrawer();
  if(tab==='chat'){ try{ afterChat(); }catch(e){} }
  try {
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)$$('animateMotion').forEach(a=>a.remove());
@@ -3590,7 +3604,7 @@ function renderDashTransport(cS, sObj, period) {
         <b style="font-size:13px">${u.t}</b>
         <div class="muted" style="font-size:12px;margin-top:2px">${u.desc}</div>
        </div>
-       <button class="btn small" onclick="lvSub='suivi';goTab('transport')">Voir la mission</button>
+       <button class="btn small" onclick="lvSub='suivi';goTab('livraisons')">Voir la mission</button>
       </div>
     `).join('') || '<div class="empty" style="padding:16px">🎉 Flotte fluide ! Aucun incident ni retard de transport à signaler.</div>'}
    </div>
@@ -4560,7 +4574,8 @@ function syncSeqForm(){
  });
 }
 
-function openDossier(id,edit=false){
+function openDossier(id,edit=false,silent=false){
+ _drawerDossierId=id;_drawerEdit=Boolean(edit);
  const d=S.dossiers.find(x=>x.id===id);if(!d)return;
  const arrived=Boolean(d.D3),clos=d.status==='Clôturé';
  const conv=S.convs.find(c=>c.dossier===d.id);
@@ -4688,7 +4703,7 @@ function openDossier(id,edit=false){
    <div class="f"><label for="newc">Ajouter un commentaire <span class="opt">(difficulté, cause, décision, action corrective)</span></label><textarea id="newc"></textarea></div>
    <div style="margin-top:8px;text-align:right"><button class="btn primary${lockCls('transit')}" data-act="addComment" data-id="${d.id}">Publier le commentaire</button></div></section>
  </div>`;
- openDrawer();
+ if(!silent)openDrawer();
  if(edit){
   const f=$('#datesForm');
   f?.querySelectorAll('[data-chk]').forEach(chk=>{
@@ -4704,7 +4719,7 @@ function openDossier(id,edit=false){
  }
 }
 function openDrawer(){$('#drawer').classList.add('open');$('#drawer').setAttribute('aria-hidden','false');$('#scrim').classList.add('open');setTimeout(()=>$('.close',$('#drawer'))?.focus(),60)}
-function closeDrawer(){$('#drawer').classList.remove('open');$('#drawer').setAttribute('aria-hidden','true');$('#scrim').classList.remove('open')}
+function closeDrawer(){_drawerDossierId=null;_drawerEdit=false;$('#drawer').classList.remove('open');$('#drawer').setAttribute('aria-hidden','true');$('#scrim').classList.remove('open')}
 
 /* ===================== Fenêtres de saisie ===================== */
 const fld=(label,name,type='text',o={})=>{const req=o.req?' <span class="req" aria-hidden="true">*</span>':' <span class="opt">(facultatif)</span>';
@@ -4722,6 +4737,7 @@ function openModal(title,body,submit,onSubmit,opts={}){
  f.onsubmit=e=>{e.preventDefault();$$('.f',f).forEach(x=>x.classList.remove('invalid'));
   const data=Object.fromEntries(new FormData(f));const errs=onSubmit(data,f);
   if(errs&&typeof errs==='object'&&!errs.then){Object.entries(errs).forEach(([k,m])=>{const el=$(`[data-f="${k}"]`,f);if(el){el.classList.add('invalid');$('.err',el).textContent=m}else toast(m,'bad')});return}
+  if(errs&&typeof errs.then==='function'){errs.then(ok=>{if(ok!==false)render();});}else{setTimeout(()=>{if(!$('#modal').classList.contains('open'))render();},90);}
  };
 }
 const closeModal=()=>$('#modal').classList.remove('open');
@@ -10561,6 +10577,9 @@ const h=location.hash.slice(1);if(TABS.some(t=>t.k===h))tab=h;
 window.addEventListener('hashchange',()=>{
  const nh=location.hash.slice(1);
  if(TABS.some(t=>t.k===nh)&&tab!==nh)goTab(nh);
+});
+window.addEventListener('storage',e=>{
+ if(e.key==='goodtruck-v15'&&e.newValue){try{S=JSON.parse(e.newValue);render();}catch(err){}}
 });
 render();
 </script>
