@@ -7918,18 +7918,27 @@ function normalizeInvoicesCategory(){
   });
 }
 
+let facSel = { transit: new Set(), entrepot: new Set(), transport: new Set() };
+
 function getInvoiceForDossier(dNum){
   normalizeInvoicesCategory();
-  return (S.invoices||[]).find(i => (i.category==='transit' || !i.category) && i.dossier === dNum);
+  return (S.invoices||[]).find(i =>
+    (i.category==='transit' || !i.category) && (
+      i.dossier === dNum ||
+      (Array.isArray(i.groupedRefs) && i.groupedRefs.includes(dNum))
+    )
+  );
 }
 
 function getInvoiceForTransport(tId, itr){
   normalizeInvoicesCategory();
-  return (S.invoices||[]).find(i => 
+  return (S.invoices||[]).find(i =>
     i.category === 'transport' && (
       i.transportId === tId ||
       (tId && i.dossier === tId) ||
       (itr && i.itr === itr) ||
+      (tId && Array.isArray(i.groupedRefs) && i.groupedRefs.includes(tId)) ||
+      (itr && Array.isArray(i.groupedRefs) && i.groupedRefs.includes(itr)) ||
       (tId && i.lines?.some(l => l.desc.includes(tId))) ||
       (itr && i.lines?.some(l => l.desc.includes(itr)))
     )
@@ -7938,15 +7947,36 @@ function getInvoiceForTransport(tId, itr){
 
 function getInvoiceForReparation(rId, lot){
   normalizeInvoicesCategory();
-  return (S.invoices||[]).find(i => 
+  return (S.invoices||[]).find(i =>
     i.category === 'entrepot' && (
       i.reparationId === rId ||
       (rId && i.dossier === rId) ||
       (lot && i.lot === lot) ||
+      (rId && Array.isArray(i.groupedRefs) && i.groupedRefs.includes(rId)) ||
+      (lot && Array.isArray(i.groupedRefs) && i.groupedRefs.includes(lot)) ||
       (rId && i.lines?.some(l => l.desc.includes(rId))) ||
       (lot && i.lines?.some(l => l.desc.includes(lot)))
     )
   );
+}
+
+function renderInvoiceOpRefCell(inv){
+  if (inv.isGrouped && Array.isArray(inv.groupedRefs) && inv.groupedRefs.length) {
+    const icon = inv.category === 'transport' ? '🚚' : inv.category === 'entrepot' ? '🏭' : '🚢';
+    const cls = inv.category === 'transport' ? 'b-info' : inv.category === 'entrepot' ? 'b-warn' : 'b-ok';
+    return `<div style="display:flex;flex-direction:column;gap:4px">
+      <span class="badge ${cls}" style="font-size:11px;font-weight:700;width:fit-content">📦 Groupée (${inv.groupedRefs.length} op.)</span>
+      <div style="display:flex;flex-wrap:wrap;gap:4px">
+        ${inv.groupedRefs.map(ref => inv.category === 'transit'
+          ? `<button class="refchip" style="border:1px solid #BFDBFE;background:#EFF6FF;color:#1D4ED8;font-weight:700;font-size:11px;padding:1px 6px;border-radius:6px;cursor:pointer" data-dossier="${esc(ref)}">${icon} ${esc(ref)}</button>`
+          : `<span style="border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-weight:700;font-size:11px;padding:1px 6px;border-radius:6px">${icon} ${esc(ref)}</span>`
+        ).join('')}
+      </div>
+    </div>`;
+  }
+  return inv.category === 'transport' ? `<span class="badge b-info" style="font-size:11px">🚚 ${esc(inv.transportId || inv.dossier || 'Transport')}</span>` :
+    inv.category === 'entrepot' ? `<span class="badge b-warn" style="font-size:11px">🏭 ${esc(inv.reparationId || inv.dossier || 'Entrepôt')}</span>` :
+    `<button class="refchip" style="border:0;background:none;color:var(--blue);font-weight:700;cursor:pointer;padding:0" data-dossier="${esc(inv.dossier)}">🚢 ${esc(inv.dossier)}${inv.cont ? ' · ' + esc(inv.cont) : ''}</button>`;
 }
 
 /* ===================== Vue Facturation (Pilotage & Traçabilité des Délais) ===================== */
@@ -7988,6 +8018,16 @@ function vFacturation() {
     invoicedList = transportInvoiced;
   }
 
+  // Synchronisation de la sélection multiple avec les dossiers actuellement en attente
+  const pendingIds = pendingList.map(item => facSub === 'transit' ? item.num : item.id);
+  const pendingIdSet = new Set(pendingIds);
+  if (!facSel[facSub]) facSel[facSub] = new Set();
+  for (const id of [...facSel[facSub]]) {
+    if (!pendingIdSet.has(id)) facSel[facSub].delete(id);
+  }
+  const selectedIds = [...facSel[facSub]];
+  const allSelected = pendingIds.length > 0 && selectedIds.length === pendingIds.length;
+
   // Filtrage recherche en direct
   const qHist = (facHistQ || '').toLowerCase().trim();
   const filteredInvoiced = invoicedList.filter(inv => {
@@ -7996,7 +8036,7 @@ function vFacturation() {
     const matchFilter = facFilter === 'Tous' ||
       (facFilter === '≤ 3 jours' ? isRapid :
        facFilter === '> 3 jours' ? isLong : true);
-    const matchQ = !qHist || [inv.id, inv.num, inv.dossier, inv.client, inv.contact, inv.obs].join(' ').toLowerCase().includes(qHist);
+    const matchQ = !qHist || [inv.id, inv.num, inv.dossier, ...(inv.groupedRefs || []), inv.client, inv.contact, inv.obs].join(' ').toLowerCase().includes(qHist);
     return matchFilter && matchQ;
   });
 
@@ -8006,12 +8046,11 @@ function vFacturation() {
   const avgDelai = delaisValides.length ? (delaisValides.reduce((a, b) => a + b, 0) / delaisValides.length).toFixed(1) : '—';
   const countMoins3j = invoicedList.filter(i => i.delaiFacture != null && i.delaiFacture <= 3).length;
   const pctMoins3j = countInvoiced ? Math.round((countMoins3j / countInvoiced) * 100) : 0;
-  const countRecouvres = invoicedList.filter(i => i.recStatus === 'Recouvré').length;
 
   const filterChips = ['Tous', '≤ 3 jours', '> 3 jours'];
 
   return siteBanner(`Pilotage Facturation & Délais d’Exécution · ${sObj.name}`) +
-  hero('finance', `Facturation · ${sObj.icon} ${sObj.name}`, 'Suivi opérationnel de la facturation : attribution de la date et du numéro de facture dès réalisation, sans saisie de montants, avec mesure du délai de traitement et transmission automatique au recouvrement.',
+  hero('finance', `Facturation · ${sObj.icon} ${sObj.name}`, 'Suivi opérationnel de la facturation : attribution individuelle ou groupée d’un numéro de dossier/facture dès réalisation, avec mesure du délai de traitement et transmission automatique au recouvrement.',
    `<div><b>${n0(pendingList.length)}</b>opération${pendingList.length>1?'s':''} en attente de facture</div>`+
    `<div><b>${avgDelai} ${avgDelai !== '—' ? 'j' : ''}</b>délai moyen de facturation</div>`+
    `<div><b>${n0(countInvoiced)}</b>dossier${countInvoiced>1?'s':''} facturé${countInvoiced>1?'s':''}</div>`) +
@@ -8050,24 +8089,49 @@ function vFacturation() {
 
    <!-- ==================== RUBRIQUE 1 : OPÉRATIONS EN ATTENTE DE FACTURATION (EN COURS) ==================== -->
    <section class="panel" style="margin-bottom:20px;border-left:5px solid #EA580C;background:var(--surface);box-shadow:0 2px 8px rgba(0,0,0,0.04)">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
      <div>
       <h3 style="margin:0;color:#92400E;display:flex;align-items:center;gap:8px">
        ⏳ 1. Opérations ${labelMetier}
       </h3>
       <small class="muted">
-       ${facSub==='transit'?'Dossiers dont le dépotage est clôturé et validé. Cliquez sur une ligne ou sur « Facturer » pour lui attribuer son numéro de facture et sa date.':
-         facSub==='entrepot'?'Interventions de DOOR SWAP et Soudures enregistrées. Cliquez pour attribuer le numéro et la date de facture.':
-         'Transports et livraisons dont le trajet est effectué. Cliquez pour attribuer le numéro et la date de facture.'}
+       ${facSub==='transit'?'Cochez plusieurs dossiers pour les facturer ensemble sous un même numéro de dossier/facture, ou cliquez sur « Facturer » pour un traitement individuel.':
+         facSub==='entrepot'?'Cochez plusieurs interventions pour une facturation groupée, ou cliquez sur « Facturer » individuellement.':
+         'Cochez plusieurs transports pour les facturer ensemble en un coup, ou cliquez sur « Facturer » individuellement.'}
       </small>
      </div>
      ${pendingList.length ? `<span class="badge b-warn pulse-badge" style="font-weight:700">⚡ ${pendingList.length} opération${pendingList.length>1?'s':''} en attente de facturation</span>` : `<span class="badge b-ok">✓ Toutes les opérations sont facturées</span>`}
     </div>
 
+    <!-- Barre d'action de Facturation Groupée -->
+    ${pendingList.length ? (selectedIds.length ? `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;margin-bottom:12px;background:linear-gradient(135deg,#EFF6FF 0%,#DBEAFE 100%);border:1.5px solid #93C5FD;border-radius:12px">
+       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span style="background:#1D4ED8;color:#fff;font-weight:800;font-size:12.5px;padding:4px 10px;border-radius:999px">☑️ ${selectedIds.length} opération${selectedIds.length>1?'s':''} sélectionnée${selectedIds.length>1?'s':''}</span>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+         ${selectedIds.slice(0, 6).map(rid => `<span style="background:#fff;border:1px solid #BFDBFE;color:#1E40AF;font-weight:700;font-size:11.5px;padding:2px 8px;border-radius:6px">${esc(rid)}</span>`).join('')}
+         ${selectedIds.length > 6 ? `<span style="font-size:11.5px;font-weight:700;color:#1E40AF">+${selectedIds.length - 6} autres</span>` : ''}
+        </div>
+       </div>
+       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn small" data-act="clearFacSel">✕ Tout désélectionner</button>
+        <button type="button" class="btn primary${lockCls('facturation')}" data-act="facturerGroupe" style="font-weight:700">💳 Facturer la sélection en un coup (${selectedIds.length})</button>
+       </div>
+      </div>
+    ` : `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 14px;margin-bottom:12px;background:var(--surface-2);border:1px dashed var(--line);border-radius:10px;font-size:12.5px;color:var(--muted)">
+       <span>☑️ <b>Facturation groupée :</b> cochez plusieurs opérations dans le tableau ci-dessous pour créer un dossier de facturation unique et les facturer en un seul coup.</span>
+       ${pendingList.length > 1 ? `<button type="button" class="btn small" data-act="selectAllFac">Tout sélectionner (${pendingList.length})</button>` : ''}
+      </div>
+    `) : ''}
+
     <div class="tablewrap" style="margin:0">
      <table>
       <thead>
        <tr>
+        <th style="width:38px;text-align:center">
+         ${pendingList.length ? `<input type="checkbox" data-fac-sel-all="${facSub}" ${allSelected ? 'checked' : ''} title="Tout sélectionner / désélectionner" style="width:16px;height:16px;cursor:pointer;accent-color:#2563EB">` : ''}
+        </th>
         ${facSub==='transit' ? '<th>N° Dossier</th><th>Conteneur (TC)</th><th>Armateur / B/L</th><th>Date Dépotage</th><th>Temps Écoulé</th><th class="right">Palettes</th><th>Client Destinataire</th><th>Statut Opération</th><th>Action Facturation</th>' :
           facSub==='entrepot' ? '<th>Réf. Intervention</th><th>Type d’Opération</th><th>Lot Entrepôt</th><th>Date Réalisation</th><th>Temps Écoulé</th><th class="right">Palettes</th><th>Client</th><th>Statut Opération</th><th>Action Facturation</th>' :
           '<th>Réf. Transport</th><th>N° ITR / PO</th><th>Destination Client</th><th>Date Livraison</th><th>Temps Écoulé</th><th>Camion & Chauffeur</th><th class="right">Palettes</th><th>Statut Opération</th><th>Action Facturation</th>'}
@@ -8080,7 +8144,11 @@ function vFacturation() {
           const dDate = d.D6 || d.depotage?.date || d.D5 || d.D3 || TODAY_ISO;
           const delaiAttente = calcDelaiFacture(dDate, TODAY_ISO) || 0;
           const client = d.client || (d.trans?.includes('SKCI') ? 'SKCI' : 'Client Transit');
-          return `<tr style="cursor:pointer" data-act="facturerDossierTransit" data-id="${d.num}" title="Cliquer pour renseigner la date et le numéro de facture de ce dossier">
+          const isChk = facSel.transit.has(d.num);
+          return `<tr style="cursor:pointer;${isChk ? 'background:#EFF6FF' : ''}" data-act="facturerDossierTransit" data-id="${d.num}" title="Cliquer pour facturer ce dossier ou cocher pour une facturation groupée">
+           <td style="text-align:center" onclick="event.stopPropagation()">
+            <input type="checkbox" data-fac-sel="transit" data-fac-id="${esc(d.num)}" ${isChk ? 'checked' : ''} style="width:16px;height:16px;cursor:pointer;accent-color:#2563EB">
+           </td>
            <td><button class="refchip" style="border:0;background:none;color:var(--blue);font-weight:700;cursor:pointer;padding:0" data-act="facturerDossierTransit" data-id="${esc(d.num)}">${esc(d.num)}</button></td>
            <td><b class="num" style="color:#1E1B4B;font-size:14px">${esc(d.cont)}</b></td>
            <td><b>${esc(d.lam||'—')}</b><br><small class="muted">${esc(d.bl||'—')}</small></td>
@@ -8093,13 +8161,17 @@ function vFacturation() {
             <button class="btn small primary${lockCls('facturation')}" data-act="facturerDossierTransit" data-id="${d.num}">Facturer</button>
            </td>
           </tr>`;
-         }).join('') || '<tr><td colspan="9" class="empty">Tous les dossiers de transit clôturés ont été facturés !</td></tr>'
+         }).join('') || '<tr><td colspan="10" class="empty">Tous les dossiers de transit clôturés ont été facturés !</td></tr>'
        ) : facSub==='entrepot' ? (
          pendingList.map(r => {
           const isSwap = r.kind === 'DOOR SWAP';
           const rDate = r.dateOp || r.date?.slice(0,10) || TODAY_ISO;
           const delaiAttente = calcDelaiFacture(rDate, TODAY_ISO) || 0;
-          return `<tr style="cursor:pointer" data-act="facturerEntrepot" data-id="${r.id}" title="Cliquer pour renseigner la date et le numéro de facture de cette opération">
+          const isChk = facSel.entrepot.has(r.id);
+          return `<tr style="cursor:pointer;${isChk ? 'background:#EFF6FF' : ''}" data-act="facturerEntrepot" data-id="${r.id}" title="Cliquer pour facturer cette opération ou cocher pour une facturation groupée">
+           <td style="text-align:center" onclick="event.stopPropagation()">
+            <input type="checkbox" data-fac-sel="entrepot" data-fac-id="${esc(r.id)}" ${isChk ? 'checked' : ''} style="width:16px;height:16px;cursor:pointer;accent-color:#2563EB">
+           </td>
            <td><span class="ref">${esc(r.id)}</span></td>
            <td><span class="badge ${isSwap ? 'b-warn' : 'b-info'}" style="font-weight:700">${isSwap ? '⇄ DOOR SWAP' : '🔧 Soudure'}</span></td>
            <td><b class="num">${esc(r.lot)}</b></td>
@@ -8112,17 +8184,20 @@ function vFacturation() {
             <button class="btn small primary${lockCls('facturation')}" data-act="facturerEntrepot" data-id="${r.id}">Facturer</button>
            </td>
           </tr>`;
-         }).join('') || '<tr><td colspan="9" class="empty">Toutes les opérations de DOOR SWAP et Soudure ont été facturées !</td></tr>'
+         }).join('') || '<tr><td colspan="10" class="empty">Toutes les opérations de DOOR SWAP et Soudure ont été facturées !</td></tr>'
        ) : (
          pendingList.map(t => {
-          const destCl = t.to?.split('·')[0]?.trim() || 'Client Transport';
           const pln = (S.planifications||[]).find(p => p.transport === t.id);
           const lv = (S.deliveries||[]).find(l => l.id === t.liv || l.transport === t.id);
           const refItr = t.itr || pln?.itr || lv?.itr || '—';
           const refPo = t.po || pln?.po || lv?.po || '—';
           const tDate = t.arrR || t.arrP || TODAY_ISO;
           const delaiAttente = calcDelaiFacture(tDate, TODAY_ISO) || 0;
-          return `<tr style="cursor:pointer" data-act="facturerTransport" data-id="${t.id}" title="Cliquer pour renseigner la date et le numéro de facture de ce transport">
+          const isChk = facSel.transport.has(t.id);
+          return `<tr style="cursor:pointer;${isChk ? 'background:#EFF6FF' : ''}" data-act="facturerTransport" data-id="${t.id}" title="Cliquer pour facturer ce transport ou cocher pour une facturation groupée">
+           <td style="text-align:center" onclick="event.stopPropagation()">
+            <input type="checkbox" data-fac-sel="transport" data-fac-id="${esc(t.id)}" ${isChk ? 'checked' : ''} style="width:16px;height:16px;cursor:pointer;accent-color:#2563EB">
+           </td>
            <td><span class="ref">${esc(t.id)}</span></td>
            <td><b class="num" style="color:var(--blue)">${esc(refItr)}</b><br><small class="muted">PO: ${esc(refPo)}</small></td>
            <td><b style="color:var(--text);font-size:13.5px">${esc(t.to)}</b></td>
@@ -8135,7 +8210,7 @@ function vFacturation() {
             <button class="btn small primary${lockCls('facturation')}" data-act="facturerTransport" data-id="${t.id}">Facturer</button>
            </td>
           </tr>`;
-         }).join('') || '<tr><td colspan="9" class="empty">Toutes les livraisons de transport effectuées ont été facturées !</td></tr>'
+         }).join('') || '<tr><td colspan="10" class="empty">Toutes les livraisons de transport effectuées ont été facturées !</td></tr>'
        )}
       </tbody>
      </table>
@@ -8149,7 +8224,7 @@ function vFacturation() {
       <h3 style="margin:0;display:flex;align-items:center;gap:8px">
        📜 2. Historique des opérations facturées · ${labelMetier} (${invoicedList.length})
       </h3>
-      <small class="muted">Traçabilité des facturations enregistrées et mesure de la durée mise pour facturer. Recherche en temps réel disponible.</small>
+      <small class="muted">Traçabilité des facturations individuelles et groupées, avec mesure du délai de traitement. Recherche en temps réel disponible.</small>
      </div>
      <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" data-act="printRecouvrement">🖨️ Imprimer Suivi Facturation</button>
@@ -8174,14 +8249,14 @@ function vFacturation() {
      <table>
       <thead>
        <tr>
-        <th>N° Facture</th>
-        <th>Réf. Opération liée</th>
+        <th>N° Facture / Dossier</th>
+        <th>Réf. Opération(s) liée(s)</th>
         <th>Client Facturé</th>
         <th>Date Fin Opération</th>
         <th>Date Facturation</th>
         <th>⏱️ Durée mise pour Facturer</th>
         <th>Statut Facturation</th>
-                <th>Actions</th>
+        <th>Actions</th>
        </tr>
       </thead>
       <tbody>
@@ -8189,14 +8264,11 @@ function vFacturation() {
         const dFac = inv.delaiFacture != null ? inv.delaiFacture : 0;
         const isRapid = dFac <= 3;
         const isMedium = dFac > 3 && dFac <= 7;
-        const isRec = inv.recStatus === 'Recouvré';
-        return `<tr style="border-left:4px solid var(--ok)">
+        const editAct = inv.isGrouped ? 'editGroupedInvoice' : (inv.category === 'transport' ? 'facturerTransport' : inv.category === 'entrepot' ? 'facturerEntrepot' : 'facturerDossierTransit');
+        const editId = inv.isGrouped ? inv.id : (inv.dossier || inv.transportId || inv.reparationId || inv.id);
+        return `<tr style="border-left:4px solid ${inv.isGrouped ? '#2563EB' : 'var(--ok)'}">
          <td><span class="ref" style="font-size:13.5px;font-weight:700;color:var(--blue)">${esc(inv.num)}</span></td>
-         <td>
-          ${inv.category === 'transport' ? `<span class="badge b-info" style="font-size:11px">🚚 ${esc(inv.transportId || inv.dossier || 'Transport')}</span>` :
-            inv.category === 'entrepot' ? `<span class="badge b-warn" style="font-size:11px">🏭 ${esc(inv.reparationId || inv.dossier || 'Entrepôt')}</span>` :
-            `<button class="refchip" style="border:0;background:none;color:var(--blue);font-weight:700;cursor:pointer;padding:0" data-dossier="${esc(inv.dossier)}">🚢 ${esc(inv.dossier)}${inv.cont ? ' · ' + esc(inv.cont) : ''}</button>`}
-         </td>
+         <td>${renderInvoiceOpRefCell(inv)}</td>
          <td><b>${esc(inv.client)}</b></td>
          <td><span>${fmt(inv.opDate || inv.depotDate || inv.livDate || inv.date)}</span></td>
          <td><b>${fmt(inv.date)}</b></td>
@@ -8207,7 +8279,7 @@ function vFacturation() {
          </td>
          <td><span class="badge b-ok">✓ Facturé</span></td>
          <td style="white-space:nowrap">
-          <button class="btn small" data-act="${inv.category === 'transport' ? 'facturerTransport' : inv.category === 'entrepot' ? 'facturerEntrepot' : 'facturerDossierTransit'}" data-id="${inv.dossier || inv.transportId || inv.reparationId || inv.id}" title="Modifier le numéro ou la date de facture">✏️ Modifier Réf.</button>
+          <button class="btn small" data-act="${editAct}" data-id="${esc(editId)}" title="Modifier le numéro ou la date de facture">✏️ Modifier Réf.</button>
          </td>
         </tr>`;
        }).join('') || '<tr><td colspan="8" class="empty">Aucune opération facturée enregistrée pour ces critères de recherche.</td></tr>'}
@@ -8327,9 +8399,7 @@ function vRecouvrement() {
         return `<tr style="border-left:4px solid ${isLateWait ? 'var(--bad)' : '#EA580C'}">
          <td><span class="ref" style="font-size:13.5px;font-weight:700;color:var(--blue)">${esc(inv.num)}</span></td>
          <td>
-          ${inv.category === 'transport' ? `<span class="badge b-info" style="font-size:11px">🚚 ${esc(inv.transportId || inv.dossier || 'Transport')}</span>` :
-            inv.category === 'entrepot' ? `<span class="badge b-warn" style="font-size:11px">🏭 ${esc(inv.reparationId || inv.dossier || 'Entrepôt')}</span>` :
-            `<button class="refchip" style="border:0;background:none;color:var(--blue);font-weight:700;cursor:pointer;padding:0" data-dossier="${esc(inv.dossier)}">🚢 ${esc(inv.dossier)}${inv.cont ? ' · ' + esc(inv.cont) : ''}</button>`}
+          ${renderInvoiceOpRefCell(inv)}
          </td>
          <td><b>${esc(inv.client)}</b></td>
          <td><b>${fmt(inv.date)}</b></td>
@@ -8392,9 +8462,7 @@ function vRecouvrement() {
         return `<tr style="border-left:4px solid var(--ok)">
          <td><span class="ref" style="font-size:13.5px;font-weight:700">${esc(inv.num)}</span></td>
          <td>
-          ${inv.category === 'transport' ? `<span class="badge b-info" style="font-size:11px">🚚 ${esc(inv.transportId || inv.dossier || 'Transport')}</span>` :
-            inv.category === 'entrepot' ? `<span class="badge b-warn" style="font-size:11px">🏭 ${esc(inv.reparationId || inv.dossier || 'Entrepôt')}</span>` :
-            `<button class="refchip" style="border:0;background:none;color:var(--blue);font-weight:700;cursor:pointer;padding:0" data-dossier="${esc(inv.dossier)}">🚢 ${esc(inv.dossier)}</button>`}
+          ${renderInvoiceOpRefCell(inv)}
          </td>
          <td><b>${esc(inv.client)}</b></td>
          <td><span>${fmt(inv.date)}</span></td>
@@ -8421,6 +8489,220 @@ function vRecouvrement() {
 }
 
 /* ===================== Modales d'attribution de facturation & validation recouvrement ===================== */
+
+function facturerGroupe(cat = facSub){
+  if(!guard('facturation')) return;
+  const cS = curSite(), sObj = curSiteObj();
+  const ids = [...(facSel[cat] || [])];
+  if(!ids.length){ toast('Sélectionnez au moins un dossier ou une opération à facturer.','warn'); return; }
+
+  // Résolution des opérations sélectionnées selon la catégorie
+  let items = [];
+  let catLabel = 'Transit Maritime';
+  let catIcon = '🚢';
+
+  if(cat === 'transit'){
+    catLabel = 'Transit Maritime'; catIcon = '🚢';
+    const doss = siteDossiers(cS);
+    items = ids.map(id => doss.find(x => x.num === id || x.id === id)).filter(Boolean).map(d => ({
+      id: d.num,
+      ref: d.num,
+      sub: `TC ${d.cont} · ${d.lam || '—'} · B/L ${d.bl || '—'}`,
+      opDate: d.D6 || d.depotage?.date || d.D5 || d.D3 || TODAY_ISO,
+      qty: d.depotage?.total || d.qty || 140,
+      client: d.client || (d.trans?.includes('SKCI') ? 'SKCI' : 'SKCI'),
+      raw: d
+    }));
+  } else if(cat === 'entrepot'){
+    catLabel = 'Entrepôt (Door Swap & Soudure)'; catIcon = '🏭';
+    const reps = siteReparations(cS);
+    items = ids.map(id => reps.find(x => x.id === id)).filter(Boolean).map(r => ({
+      id: r.id,
+      ref: r.id,
+      sub: `${r.kind} · Lot ${r.lot || '—'}`,
+      opDate: r.dateOp || r.date?.slice(0, 10) || TODAY_ISO,
+      qty: +r.qty || 0,
+      client: 'SKCI',
+      raw: r
+    }));
+  } else {
+    catLabel = 'Transport & Livraisons'; catIcon = '🚚';
+    const trs = siteTransports(cS);
+    items = ids.map(id => trs.find(x => x.id === id)).filter(Boolean).map(t => ({
+      id: t.id,
+      ref: t.id,
+      sub: `${t.to || '—'} · ${t.trans || '—'} (${t.veh || '—'})`,
+      opDate: t.arrR || t.arrP || TODAY_ISO,
+      qty: +t.qty || 0,
+      client: t.to?.split('·')[0]?.trim() || 'SKCI',
+      raw: t
+    }));
+  }
+
+  if(!items.length){ toast('Aucune opération éligible trouvée dans la sélection.','bad'); return; }
+
+  S.seq.FAC = (S.seq.FAC || 5) + 1;
+  const defNum = cS === 'sanpedro'
+    ? 'FAC-GRP-SP-2026-' + String(S.seq.FAC).padStart(2, '0')
+    : 'FAC-GRP-2026-' + String(S.seq.FAC).padStart(3, '0');
+  const totalPal = items.reduce((a, x) => a + (+x.qty || 0), 0);
+  const sortedDates = items.map(x => x.opDate).filter(Boolean).sort();
+  const refOpDate = sortedDates[0] || TODAY_ISO;
+  const initDelai = calcDelaiFacture(refOpDate, TODAY_ISO) || 0;
+  const defClient = [...new Set(items.map(x => x.client))].join(' / ');
+
+  openModal(`💳 Facturation Groupée · ${items.length} opération${items.length>1?'s':''} (${catLabel})`,
+    `<div style="background:#EFF6FF;border:1px solid #93C5FD;border-left:5px solid #2563EB;border-radius:10px;padding:14px 16px;margin-bottom:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #BFDBFE">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:22px">${catIcon}</span>
+          <div>
+            <div style="font-size:15.5px;font-weight:800;color:#1E3A8A">Création d’un dossier de facturation groupée (${items.length} opérations)</div>
+            <div style="font-size:12px;color:#1E40AF">Toutes les opérations sélectionnées seront facturées ensemble sous un numéro unique et transmises au Recouvrement.</div>
+          </div>
+        </div>
+        <span class="badge b-info" style="font-weight:800;font-size:12.5px">Total : ${n0(totalPal)} palettes</span>
+      </div>
+      <div style="max-height:190px;overflow-y:auto;background:#fff;border:1px solid #DBEAFE;border-radius:8px">
+        <table style="margin:0;font-size:12px">
+          <thead>
+            <tr><th>Réf. Opération</th><th>Détails</th><th>Date Réalisation</th><th class="right">Palettes</th><th>Client</th></tr>
+          </thead>
+          <tbody>
+            ${items.map(it => `<tr>
+              <td><b style="color:var(--blue)">${esc(it.ref)}</b></td>
+              <td><small class="muted">${esc(it.sub)}</small></td>
+              <td><b>${fmt(it.opDate)}</b></td>
+              <td class="right num"><b>${n0(it.qty)}</b></td>
+              <td>${esc(it.client)}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div style="background:#FFFFFF;border:1.5px solid #3B82F6;border-radius:12px;padding:16px 18px;box-shadow:0 4px 12px rgba(59,130,246,0.08)">
+      <h4 style="margin:0 0 12px 0;font-size:14px;color:#1D4ED8;display:flex;align-items:center;gap:6px">
+        <span>📝</span> Références du dossier de facturation groupée
+      </h4>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px">
+        ${fld('N° de dossier / Facture groupée', 'num', 'text', { req: 1, value: defNum, ph: 'Ex: FAC-GRP-2026-006' })}
+        ${fld('Date de facturation', 'date', 'date', { req: 1, value: TODAY_ISO })}
+        ${fld('Client facturé', 'client', 'text', { req: 1, value: defClient })}
+      </div>
+
+      <div style="padding:10px 14px;border-radius:8px;background:#F0F9FF;border:1px solid #BAE6FD;margin:12px 0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div>
+          <span style="font-size:11px;font-weight:700;text-transform:uppercase;color:#0369A1">⏱️ Délai de facturation calculé (depuis 1ère op. du ${fmt(refOpDate)})</span>
+          <div id="grp_delai_text" style="font-size:14px;font-weight:800;color:#0C4A6E">${initDelai} jour${initDelai > 1 ? 's' : ''} après réalisation</div>
+        </div>
+        <span id="grp_delai_badge" class="badge ${initDelai <= 3 ? 'b-ok' : initDelai <= 7 ? 'b-info' : 'b-warn'}" style="font-weight:700;font-size:12px">${initDelai <= 3 ? '⚡ Réactivité Excellente (≤ 3j)' : initDelai <= 7 ? '⏱️ Délai Standard' : '⚠️ Traitement différé (> 7j)'}</span>
+      </div>
+
+      ${fld('Observations / Notes de facturation groupée', 'obs', 'textarea', { full: 1, value: `Facturation groupée de ${items.length} opérations (${items.map(x => x.ref).join(', ')}) · Total ${n0(totalPal)} palettes.` })}
+    </div>`,
+    `✓ Facturer les ${items.length} opérations en un coup`,
+    (data) => {
+      const e = req(data, ['num', 'date', 'client']);
+      if (Object.keys(e).length) return e;
+
+      const facNum = data.num.trim();
+      const delaiFac = calcDelaiFacture(refOpDate, data.date) || 0;
+      const refs = items.map(x => x.ref);
+
+      save(`Facturation groupée ${facNum} enregistrée pour ${items.length} opérations (${refs.join(', ')}).`, () => {
+        const invId = 'FAC-GRP-' + Date.now().toString(36).toUpperCase();
+        const newInv = {
+          id: invId,
+          num: facNum,
+          site: cS,
+          category: cat,
+          isGrouped: true,
+          groupedRefs: refs,
+          groupedItems: items.map(x => ({ id: x.id, ref: x.ref, sub: x.sub, opDate: x.opDate, qty: x.qty, client: x.client })),
+          dossier: refs.join(', '),
+          date: data.date,
+          opDate: refOpDate,
+          delaiFacture: delaiFac,
+          client: data.client.trim(),
+          status: 'Émise',
+          recStatus: 'En attente',
+          lines: items.map(x => ({ desc: `${catLabel} · ${x.ref} (${x.sub})`, qty: x.qty || 1, unit: 'Palettes', price: 0, total: 0 })),
+          ht: 0, tva: 0, ttc: 0, paid: 0, balance: 0,
+          createdBy: S.me,
+          createdAt: nowISO(),
+          obs: data.obs?.trim() || ''
+        };
+        S.invoices.unshift(newInv);
+
+        // Lier la facture groupée sur chaque dossier transit concerné
+        if (cat === 'transit') {
+          items.forEach(it => {
+            if (it.raw) {
+              it.raw.facture = { num: facNum, date: data.date, delaiFacture: delaiFac, isGrouped: true, groupedRefs: refs };
+            }
+          });
+        }
+
+        facSel[cat].clear();
+        audit('Facturation groupée', facNum, `${items.length} opérations (${catLabel}) : ${refs.join(', ')} · Délai ${delaiFac} j`);
+        closeModal();
+      }, submitBtn());
+    },
+    { wide: true }
+  );
+
+  setTimeout(() => {
+    const dateInput = $('input[name="date"]');
+    if (dateInput) {
+      dateInput.addEventListener('input', () => {
+        const dDays = calcDelaiFacture(refOpDate, dateInput.value) || 0;
+        const tSpan = $('#grp_delai_text');
+        const bSpan = $('#grp_delai_badge');
+        if (tSpan) tSpan.textContent = `${dDays} jour${dDays > 1 ? 's' : ''} après réalisation`;
+        if (bSpan) {
+          bSpan.className = 'badge ' + (dDays <= 3 ? 'b-ok' : dDays <= 7 ? 'b-info' : 'b-warn');
+          bSpan.textContent = dDays <= 3 ? '⚡ Réactivité Excellente (≤ 3j)' : dDays <= 7 ? '⏱️ Délai Standard' : '⚠️ Traitement différé (> 7j)';
+        }
+      });
+    }
+  }, 80);
+}
+
+function editGroupedInvoice(invId){
+  if(!guard('facturation')) return;
+  const inv = (S.invoices || []).find(i => i.id === invId || i.num === invId);
+  if(!inv){ toast('Facture groupée introuvable.','bad'); return; }
+  const refs = inv.groupedRefs || [inv.dossier];
+
+  openModal(`✏️ Modifier Dossier de Facturation Groupée · ${inv.num}`,
+    `<div style="background:#F8FAFC;border:1px solid #CBD5E1;border-left:5px solid #2563EB;border-radius:10px;padding:12px 14px;margin-bottom:14px">
+      <div style="font-weight:800;color:#1E3A8A;margin-bottom:6px">📦 Opérations regroupées (${refs.length}) :</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${refs.map(r => `<span class="badge b-info" style="font-weight:700">${esc(r)}</span>`).join('')}
+      </div>
+    </div>` +
+    fld('N° de dossier / Facture groupée', 'num', 'text', { req: 1, value: inv.num }) +
+    fld('Date de facturation', 'date', 'date', { req: 1, value: inv.date || TODAY_ISO }) +
+    fld('Client facturé', 'client', 'text', { req: 1, value: inv.client || '' }) +
+    fld('Observations', 'obs', 'textarea', { full: 1, value: inv.obs || '' }),
+    'Enregistrer les modifications',
+    (data) => {
+      const e = req(data, ['num', 'date', 'client']);
+      if (Object.keys(e).length) return e;
+      save(`Facture groupée ${data.num.trim()} mise à jour.`, () => {
+        inv.num = data.num.trim();
+        inv.date = data.date;
+        inv.client = data.client.trim();
+        inv.obs = data.obs?.trim() || '';
+        if (inv.opDate) inv.delaiFacture = calcDelaiFacture(inv.opDate, data.date) || 0;
+        audit('Modification facture groupée', inv.num, `Date: ${fmt(inv.date)} · Opérations: ${refs.join(', ')}`);
+        closeModal();
+      }, submitBtn());
+    },
+    { wide: true }
+  );
+}
 
 function facturerDossierTransit(num){
   if(!guard('facturation')) return;
@@ -10495,6 +10777,7 @@ document.addEventListener('click',e=>{
  const cv=e.target.closest('[data-conv]');if(cv){curConv=cv.dataset.conv;window._reading=true;render();setTimeout(()=>$('#msgIn')?.focus(),30);return}
  if(!e.target.closest('.search'))$('#results').classList.remove('open');
  if(!e.target.closest('#bell')&&!e.target.closest('#notif'))$('#notif').classList.remove('open');
+ if(e.target.closest('[data-fac-sel],[data-fac-sel-all]'))return;
  const a=e.target.closest('[data-act]');if(!a)return;const id=a.dataset.id;
  const A={
   closeDrawer,closeModal,newDossier,newMove,inventaire,newLavage,openDossier:()=>openDossier(id,false),
@@ -10511,7 +10794,7 @@ document.addEventListener('click',e=>{
   finishReparation:()=>finishReparation(id),
   commentMove:()=>commentMove(id),
   newTransport,newDemandeTransport,newDestination,newLivraison,newOperateur,newConv,selectDossierChat:()=>selectDossierChat(),openChatOp:()=>{closeModal();openConvFor(a.dataset.op, a.dataset.acttype);},goTabEntrepot:()=>{ent='stock';goTab('entrepot');},goTransportTab:()=>{lvSub='suivi';goTab('transport');},newUser,newDriver,
-  facturerDossierTransit:()=>facturerDossierTransit(id),facturerTransport:()=>facturerTransport(id),facturerEntrepot:()=>facturerEntrepot(id),validerRecouvrement:()=>validerRecouvrement(id),goRecouvrementSub:()=>{recSub=a.dataset.sub||'transit';goTab('recouvrement')},newInvoice:()=>newInvoice(id),viewInvoice:()=>viewInvoice(id),newPayment:()=>newPayment(id),newRelance:()=>newRelance(id),printRecouvrement,
+  facturerDossierTransit:()=>facturerDossierTransit(id),facturerTransport:()=>facturerTransport(id),facturerEntrepot:()=>facturerEntrepot(id),facturerGroupe:()=>facturerGroupe(facSub),editGroupedInvoice:()=>editGroupedInvoice(id),clearFacSel:()=>{facSel[facSub].clear();render();},selectAllFac:()=>{const cS=curSite();normalizeInvoicesCategory();const list=facSub==='transit'?siteDossiers(cS).filter(d=>Boolean(d.D6||d.status==='Clôturé'||d.depotage)&&!getInvoiceForDossier(d.num)).map(d=>d.num):facSub==='entrepot'?siteReparations(cS).filter(r=>(r.kind==='DOOR SWAP'||r.kind==='Soudure')&&!getInvoiceForReparation(r.id,r.lot)).map(r=>r.id):siteTransports(cS).filter(t=>Boolean(t.arrR||['Livré','Clôturé'].includes(t.status)||t.shipped)&&!getInvoiceForTransport(t.id,t.itr)).map(t=>t.id);facSel[facSub]=new Set(list);render();},validerRecouvrement:()=>validerRecouvrement(id),goRecouvrementSub:()=>{recSub=a.dataset.sub||'transit';goTab('recouvrement')},newInvoice:()=>newInvoice(id),viewInvoice:()=>viewInvoice(id),newPayment:()=>newPayment(id),newRelance:()=>newRelance(id),printRecouvrement,
   validerStockPlanif:()=>validerStockPlanif(id),
   confirmerCamionPlanif:()=>confirmerCamionPlanif(id),
   goSuiviTransports:()=>{lvSub='suivi';goTab('livraisons')},
@@ -10644,6 +10927,24 @@ document.addEventListener('input',e=>{
  if(e.target.id==='cq'){chatQ=e.target.value;const p=e.target.selectionStart;render();const n=$('#cq');n.focus();n.setSelectionRange(p,p)}
 });
 document.addEventListener('change',e=>{
+ if(e.target.matches('[data-fac-sel]')){
+  const cat=e.target.dataset.facSel, fid=e.target.dataset.facId;
+  if(!facSel[cat]) facSel[cat]=new Set();
+  if(e.target.checked) facSel[cat].add(fid); else facSel[cat].delete(fid);
+  render(); return;
+ }
+ if(e.target.matches('[data-fac-sel-all]')){
+  const cat=e.target.dataset.facSelAll;
+  if(!e.target.checked){ facSel[cat]=new Set(); }
+  else {
+   const cS=curSite(); normalizeInvoicesCategory();
+   const list = cat==='transit' ? siteDossiers(cS).filter(d=>Boolean(d.D6||d.status==='Clôturé'||d.depotage)&&!getInvoiceForDossier(d.num)).map(d=>d.num)
+     : cat==='entrepot' ? siteReparations(cS).filter(r=>(r.kind==='DOOR SWAP'||r.kind==='Soudure')&&!getInvoiceForReparation(r.id,r.lot)).map(r=>r.id)
+     : siteTransports(cS).filter(t=>Boolean(t.arrR||['Livré','Clôturé'].includes(t.status)||t.shipped)&&!getInvoiceForTransport(t.id,t.itr)).map(t=>t.id);
+   facSel[cat]=new Set(list);
+  }
+  render(); return;
+ }
  if(e.target.id==='dashActSel'){dashAct=e.target.value;render()}
  if(e.target.id==='dashPeriodSel'){dashPeriod=e.target.value;render()}
  if(e.target.id==='ftr'){fTrans=e.target.value;render()}
