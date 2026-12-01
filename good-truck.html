@@ -777,6 +777,7 @@ td .ref{font-weight:700;color:var(--blue)}
 .dash-kpi-row-5 .kpi-target-card{padding:13px 14px!important;min-width:0}
 .dash-kpi-row-5 .kpi-target-card b{font-size:26px!important}
 .dash-kpi-row-5 .kpi-target-card small{font-size:12.5px!important}
+.dash-kpi-row-5 .kpi-target-card b.kpi-big-center,.dash-kpi-row-6 .kpi-target-card b.kpi-big-center{font-size:46px!important;line-height:1}
 @media(max-width:1024px){.dash-kpi-row-6,.dash-kpi-row-5{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:680px){.dash-kpi-row-6,.dash-kpi-row-5{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
@@ -2673,7 +2674,8 @@ function renderDashKpiCard({
   showTrend = true,
   subtitle = '',
   accent = '#2563EB',
-  icon = ''
+  icon = '',
+  bigCentered = false
 }) {
   const valNum = parseFloat(String(value).replace(/\s/g, '').replace(',', '.'));
   const targetNum = target != null ? parseFloat(String(target).replace(/\s/g, '').replace(',', '.')) : null;
@@ -2728,8 +2730,8 @@ function renderDashKpiCard({
       <span style="font-size:12.5px;font-weight:700;color:var(--muted);line-height:1.3">${icon ? icon + ' ' : ''}${title}</span>
       ${objBadge}
     </div>
-    <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:2px 0">
-      <b style="font-size:30px;font-family:var(--cond);color:var(--text);line-height:1.05">${value}${unit ? ` <small style="font-size:14.5px;font-weight:600;color:var(--muted)">${unit}</small>` : ''}</b>
+    <div style="display:flex;align-items:${bigCentered ? 'center' : 'baseline'};justify-content:${bigCentered ? 'center' : 'space-between'};flex-wrap:wrap;gap:8px;margin:${bigCentered ? '8px 0' : '2px 0'};${bigCentered ? 'flex:1' : ''}">
+      <b class="${bigCentered ? 'kpi-big-center' : ''}" style="font-size:${bigCentered ? '46px' : '30px'};font-family:var(--cond);color:var(--text);line-height:1.05;${bigCentered ? 'text-align:center;width:100%' : ''}">${value}${unit ? ` <small style="font-size:14.5px;font-weight:600;color:var(--muted)">${unit}</small>` : ''}</b>
       ${showTrend ? renderTrendPill(delta, higherIsBetter, deltaUnit) : ''}
     </div>
     ${barHtml}
@@ -3015,7 +3017,8 @@ function renderDashTransit(cS, sObj, period) {
    ${renderDashKpiCard({
      title: 'Opérations traitées',
      value: opsTraitees,
-     unit: 'opérations',
+     unit: '',
+     bigCentered: true,
      showTrend: false,
      subtitle: 'Nbre d’opérations clôturées sur le site',
      accent: '#10B981',
@@ -3024,7 +3027,8 @@ function renderDashTransit(cS, sObj, period) {
    ${renderDashKpiCard({
      title: 'Opérations en cours',
      value: opsEnCours,
-     unit: 'opérations',
+     unit: '',
+     bigCentered: true,
      showTrend: false,
      subtitle: 'Nbre d’opérations en cours de traitement',
      accent: '#F59E0B',
