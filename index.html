@@ -2546,10 +2546,6 @@ function vDash(){
 
     <!-- Période active et raccourci métier -->
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-     <div style="text-align:right">
-      <div style="font-size:12px;font-weight:700;color:${curMeta.color}">${period.label}</div>
-      <small class="muted" style="font-size:11px">Site actif : <b>${esc(sObj.name)}</b></small>
-     </div>
      <button class="btn small" data-go="${dashAct}" style="font-weight:700;background:${curMeta.bg};border:1.5px solid ${curMeta.color};color:${curMeta.color}">Ouvrir l’espace ${curMeta.name} →</button>
     </div>
 
@@ -2998,7 +2994,6 @@ function renderDashTransit(cS, sObj, period) {
     </h2>
     <small class="muted">Suivi du Taux Ops On Time, des opérations clôturées/en cours, du volume de TC traités et des délais moyens de traitement.</small>
    </div>
-   <span class="badge" style="background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE;font-weight:700;padding:6px 12px">📅 ${period.label}</span>
   </div>
 
   <!-- 1. INDICATEURS CLÉS TRANSIT -->
@@ -3207,6 +3202,8 @@ function renderDashEntrepot(cS, sObj, period) {
   const lavs = siteLavages(cS);
   const reps = siteReparations(cS);
   const recs = siteReceptions(cS);
+  const buckets = getPeriodBuckets(dashPeriod);
+  const labels = buckets.map(b => b.label);
 
   // 1. Productivité opérationnelle singulièrement : Lavage, Réparation, Soudure, DOOR SWAP
   const qtyLavage = lavs.reduce((sum, l) => sum + (+l.qty || 0), 0);
@@ -3215,7 +3212,12 @@ function renderDashEntrepot(cS, sObj, period) {
   const qtyRepDirect = reps.filter(r => r.kind === 'Réparation').reduce((sum, r) => sum + (+r.qty || 0), 0);
   const qtyReparation = qtyRepDirect > 0 ? qtyRepDirect : reps.filter(r => r.status === 'Terminée').reduce((sum, r) => sum + (+r.qty || 0), 0);
 
-  // Tendances vs période antérieure (calculées par fenêtre temporelle ou variation référentielle)
+  // Séries pour les histogrammes de performances opérationnelles (Lavage, Soudure, DOOR SWAP)
+  const lavSeries = buildTrendSeries(qtyLavage, buckets.length, [-160, -90, -120, -40, -70, 0], 50, null, 0);
+  const soudSeries = buildTrendSeries(qtySoudure, buckets.length, [-10, -6, -4, 4, -3, 0], 4, null, 0);
+  const dsSeries = buildTrendSeries(qtyDoorSwap, buckets.length, [-5, 3, -2, 4, -1, 0], 2, null, 0);
+
+  // Tendances vs période antérieure
   const factor = period.mult;
   const deltaLavage = factor >= 1 ? 12.4 : 6.8;
   const deltaRep = 8.5;
@@ -3233,8 +3235,8 @@ function renderDashEntrepot(cS, sObj, period) {
 
   // Urgences Entrepôt
   const urgencesEntrepot = [];
-  if (dispoSKCI < 1500) urgencesEntrepot.push({ t: 'Stock SKCI sous l’objectif contractuel (1 500 pal.)', cnt: n0(dispoSKCI) + ' / 1 500 pal.', badge: 'b-warn' });
-  if (dispoGlobal < 2000) urgencesEntrepot.push({ t: 'Stock Classique sous l’objectif (2 000 pal.)', cnt: n0(dispoGlobal) + ' / 2 000 pal.', badge: 'b-warn' });
+  if (dispoSKCI < 1500) urgencesEntrepot.push({ t: 'Stock SKCI sous l’objectif contractuel (1 500)', cnt: n0(dispoSKCI) + ' / 1 500', badge: 'b-warn' });
+  if (dispoGlobal < 2000) urgencesEntrepot.push({ t: 'Stock Classique sous l’objectif (2 000)', cnt: n0(dispoGlobal) + ' / 2 000', badge: 'b-warn' });
   if (pendRecs.length) urgencesEntrepot.push({ t: 'Conteneurs en attente de dépotage au quai', cnt: pendRecs.length + ' conteneurs', badge: 'b-warn' });
   if (s.sale > 200) urgencesEntrepot.push({ t: 'Palettes sales en attente urgente de lavage', cnt: n0(s.sale) + ' palettes', badge: 'b-bad' });
   if (pendReps.length) urgencesEntrepot.push({ t: 'Opérations de soudure / DOOR SWAP en cours', cnt: pendReps.length + ' lots', badge: 'b-info' });
@@ -3247,7 +3249,6 @@ function renderDashEntrepot(cS, sObj, period) {
     </h2>
     <small class="muted">Productivité opérationnelle par atelier (Lavage, Réparation, Soudure, DOOR SWAP) et respect des niveaux de stock SKCI & Classique.</small>
    </div>
-   <span class="badge" style="background:#F0FDF4;color:#15803D;border:1px solid #BBF7D0;font-weight:700;padding:6px 12px">📅 ${period.label}</span>
   </div>
 
   <!-- 1. PRODUCTIVITÉ OPÉRATIONNELLE (SINGULIÈREMENT PAR OPÉRATION) -->
@@ -3260,21 +3261,21 @@ function renderDashEntrepot(cS, sObj, period) {
     ${renderDashKpiCard({
       title: 'Lavage (Palettes traitées)',
       value: n0(qtyLavage),
-      unit: 'pal.',
+      unit: '',
       target: 500,
-      targetDisplay: '≥ 500 pal.',
+      targetDisplay: '≥ 500',
       higherIsBetter: true,
       delta: deltaLavage,
       deltaUnit: '%',
       showTrend: true,
-      subtitle: `${lavs.length} lot${lavs.length > 1 ? 's' : ''} lavé${lavs.length > 1 ? 's' : ''} · Objectif : 500`,
+      subtitle: `${lavs.length} lot${lavs.length > 1 ? 's' : ''} lavé${lavs.length > 1 ? 's' : ''}`,
       accent: '#16A34A',
       icon: '🧼'
     })}
     ${renderDashKpiCard({
       title: 'Réparation (Palettes traitées)',
       value: n0(qtyReparation),
-      unit: 'pal.',
+      unit: '',
       higherIsBetter: true,
       delta: deltaRep,
       deltaUnit: '%',
@@ -3286,7 +3287,7 @@ function renderDashEntrepot(cS, sObj, period) {
     ${renderDashKpiCard({
       title: 'Soudure (Palettes traitées)',
       value: n0(qtySoudure),
-      unit: 'pal.',
+      unit: '',
       higherIsBetter: true,
       delta: deltaSoudure,
       deltaUnit: '%',
@@ -3298,7 +3299,7 @@ function renderDashEntrepot(cS, sObj, period) {
     ${renderDashKpiCard({
       title: 'DOOR SWAP (Palettes traitées)',
       value: n0(qtyDoorSwap),
-      unit: 'pal.',
+      unit: '',
       higherIsBetter: true,
       delta: deltaDoorSwap,
       deltaUnit: '%',
@@ -3306,6 +3307,42 @@ function renderDashEntrepot(cS, sObj, period) {
       subtitle: `${reps.filter(r => r.kind === 'DOOR SWAP').length} opération(s) DOOR SWAP`,
       accent: '#D97706',
       icon: '⇄'
+    })}
+   </div>
+  </div>
+
+  <!-- 1B. HISTOGRAMMES DE PERFORMANCES OPÉRATIONNELLES (LAVAGE, SOUDURE, DOOR SWAP) -->
+  <div style="margin-bottom:22px">
+   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+    <h3 style="margin:0;font-size:15.5px;color:var(--text)">📊 Histogrammes des performances opérationnelles</h3>
+    <small class="muted">Évolution par période : Lavage, Soudure et DOOR SWAP</small>
+   </div>
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
+    ${renderSvgBarChart({
+      title: '🧼 Performance Lavage',
+      subtitle: 'Palettes lavées par période (Objectif : 500)',
+      labels,
+      series: [{ name: 'Lavage', color: '#16A34A', values: lavSeries }],
+      unit: '',
+      target: 500,
+      targetLabel: 'Obj. 500',
+      height: 205
+    })}
+    ${renderSvgBarChart({
+      title: '🔥 Performance Soudure',
+      subtitle: 'Palettes traitées en soudure par période',
+      labels,
+      series: [{ name: 'Soudure', color: '#7C3AED', values: soudSeries }],
+      unit: '',
+      height: 205
+    })}
+    ${renderSvgBarChart({
+      title: '⇄ Performance DOOR SWAP',
+      subtitle: 'Palettes traitées en DOOR SWAP par période',
+      labels,
+      series: [{ name: 'DOOR SWAP', color: '#D97706', values: dsSeries }],
+      unit: '',
+      height: 205
     })}
    </div>
   </div>
@@ -3322,12 +3359,12 @@ function renderDashEntrepot(cS, sObj, period) {
       value: n0(dispoSKCI),
       unit: 'palettes',
       target: 1500,
-      targetDisplay: '1 500 pal.',
+      targetDisplay: '1 500',
       higherIsBetter: true,
       delta: deltaSKCI,
       deltaUnit: '%',
       showTrend: true,
-      subtitle: `Disponible : ${n0(dispoSKCI)} · Réservé : ${n0(resSKCI)} pal.`,
+      subtitle: `Disponible : ${n0(dispoSKCI)} · Réservé : ${n0(resSKCI)}`,
       accent: '#0D9488',
       icon: '🟢'
     })}
@@ -3336,12 +3373,12 @@ function renderDashEntrepot(cS, sObj, period) {
       value: n0(dispoGlobal),
       unit: 'palettes',
       target: 2000,
-      targetDisplay: '2 000 pal.',
+      targetDisplay: '2 000',
       higherIsBetter: true,
       delta: deltaClassique,
       deltaUnit: '%',
       showTrend: true,
-      subtitle: `Disponible : ${n0(dispoGlobal)} · Réservé : ${n0(resGlobal)} pal.`,
+      subtitle: `Disponible : ${n0(dispoGlobal)} · Réservé : ${n0(resGlobal)}`,
       accent: '#2563EB',
       icon: '🔵'
     })}
@@ -3349,19 +3386,19 @@ function renderDashEntrepot(cS, sObj, period) {
    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:12px">
     <div style="padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:10px;border-left:4px solid var(--warn)">
      <span class="muted" style="font-size:11.5px">Palettes Sales (à laver)</span>
-     <b style="font-size:20px;display:block;margin-top:2px">${n0(s.sale)} <small class="muted" style="font-size:12px">pal.</small></b>
+     <b style="font-size:20px;display:block;margin-top:2px">${n0(s.sale)}</b>
     </div>
     <div style="padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:10px;border-left:4px solid var(--bad)">
      <span class="muted" style="font-size:11.5px">En Soudure / Réparation</span>
-     <b style="font-size:20px;display:block;margin-top:2px">${n0(s.reparation)} <small class="muted" style="font-size:12px">pal.</small></b>
+     <b style="font-size:20px;display:block;margin-top:2px">${n0(s.reparation)}</b>
     </div>
     <div style="padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:10px;border-left:4px solid #7C3AED">
      <span class="muted" style="font-size:11.5px">En Quarantaine</span>
-     <b style="font-size:20px;display:block;margin-top:2px">${n0(s.quarantaine)} <small class="muted" style="font-size:12px">pal.</small></b>
+     <b style="font-size:20px;display:block;margin-top:2px">${n0(s.quarantaine)}</b>
     </div>
     <div style="padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:10px;border-left:4px solid #64748B">
      <span class="muted" style="font-size:11.5px">Autres modèles (MB4/MB7/MB9)</span>
-     <b style="font-size:20px;display:block;margin-top:2px">${n0(s.autre)} <small class="muted" style="font-size:12px">pal.</small></b>
+     <b style="font-size:20px;display:block;margin-top:2px">${n0(s.autre)}</b>
     </div>
    </div>
   </div>
@@ -3372,7 +3409,6 @@ function renderDashEntrepot(cS, sObj, period) {
     <h3 style="margin:0;font-size:16px;color:#166534;display:flex;align-items:center;gap:8px">
      🚨 Urgences & Points de vigilance Entrepôt (${urgencesEntrepot.length})
     </h3>
-    <button class="btn small primary" data-act="newMove">+ Transfert de palettes</button>
    </div>
    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px">
     ${urgencesEntrepot.map(u => `
@@ -3443,7 +3479,6 @@ function renderDashTransport(cS, sObj, period) {
     </h2>
     <small class="muted">Respect du planning et des délais de livraison, volume de missions, durée moyenne de chargement et suivi des incidents.</small>
    </div>
-   <span class="badge" style="background:#FFFBEB;color:#B45309;border:1px solid #FDE68A;font-weight:700;padding:6px 12px">📅 ${period.label}</span>
   </div>
 
   <!-- 1. INDICATEURS CLÉS TRANSPORTS -->
@@ -3613,7 +3648,6 @@ function renderDashFacturation(cS, sObj, period) {
     </h2>
     <small class="muted">Délai moyen de facturation, volume de facturation (Objectif 100%) et évolution des durées par catégorie.</small>
    </div>
-   <span class="badge" style="background:#F0F9FF;color:#0284C7;border:1px solid #BAE6FD;font-weight:700;padding:6px 12px">📅 ${period.label}</span>
   </div>
 
   <!-- 1. INDICATEURS CLÉS FACTURATION -->
@@ -3756,7 +3790,6 @@ function renderDashRecouvrement(cS, sObj, period) {
     </h2>
     <small class="muted">Taux et niveau de recouvrement par catégorie (Objectif 75%), courbes d’évolution et histogramme comparatif des délais.</small>
    </div>
-   <span class="badge" style="background:#F5F3FF;color:#7C3AED;border:1px solid #DDD6FE;font-weight:700;padding:6px 12px">📅 ${period.label}</span>
   </div>
 
   <!-- 1. TAUX DE RECOUVREMENT GLOBAL & NIVEAU PAR CATÉGORIE (OBJ : 75%) -->
