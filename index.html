@@ -4063,7 +4063,7 @@ function renderDashRecouvrement(cS, sObj, period) {
       ${unpaidInvoices.slice(0, 6).map(inv => {
         const catLbl = inv.category === 'entrepot' ? '🏭 Entrepôt' : (inv.category === 'transport' ? '🚚 Transport' : '🚢 Transit');
         return `<tr>
-         <td><b style="color:var(--blue)">${inv.num || inv.id}</b></td>
+         <td>${renderInvoiceNumBtn(inv)}</td>
          <td><span class="badge" style="background:var(--surface-2);color:var(--text)">${catLbl}</span></td>
          <td><span class="ref">${inv.dossier || inv.transportId || inv.reparationId || '—'}</span></td>
          <td><b>${esc(inv.client || 'Client')}</b></td>
@@ -7960,6 +7960,18 @@ function getInvoiceForReparation(rId, lot){
   );
 }
 
+function renderInvoiceNumBtn(inv){
+  const cnt = (inv.isGrouped && Array.isArray(inv.groupedRefs)) ? inv.groupedRefs.length : 1;
+  return `<div style="display:flex;flex-direction:column;gap:3px;align-items:flex-start">
+    <button type="button" class="refchip" data-act="viewFactureDetail" data-id="${esc(inv.id)}" title="Cliquer pour afficher tout le listing des opérations de cette facturation" style="display:inline-flex;align-items:center;gap:5px;border:1.5px solid #93C5FD;background:#EFF6FF;color:#1D4ED8;font-weight:800;font-size:13px;padding:4px 10px;border-radius:8px;cursor:pointer">
+      <span>📄</span>
+      <span style="text-decoration:underline;text-underline-offset:2px">${esc(inv.num || inv.id)}</span>
+      ${cnt > 1 ? `<span style="background:#1D4ED8;color:#fff;font-size:10.5px;padding:1px 6px;border-radius:999px">${cnt} op.</span>` : ''}
+    </button>
+    ${inv.label ? `<small class="muted" style="font-size:11.5px;font-weight:600;color:#334155">${esc(inv.label)}</small>` : ''}
+  </div>`;
+}
+
 function renderInvoiceOpRefCell(inv){
   if (inv.isGrouped && Array.isArray(inv.groupedRefs) && inv.groupedRefs.length) {
     const icon = inv.category === 'transport' ? '🚚' : inv.category === 'entrepot' ? '🏭' : '🚢';
@@ -8102,7 +8114,8 @@ function viewFactureDetail(invId){
             ${catBadge}
             ${ops.length > 1 ? `<span class="badge b-info" style="font-weight:700">📦 Facture groupée (${ops.length} opérations)</span>` : ''}
           </div>
-          <div style="font-size:12.5px;color:#475569;margin-top:5px">
+          ${inv.label ? `<div style="font-size:13.5px;font-weight:700;color:#1E293B;margin-top:5px">🏷️ ${esc(inv.label)}</div>` : ''}
+          <div style="font-size:12.5px;color:#475569;margin-top:4px">
             Client facturé : <b style="color:#0F172A">${esc(inv.client || '—')}</b> · Date de facturation : <b>${fmt(inv.date)}</b>
           </div>
         </div>
@@ -8202,7 +8215,7 @@ function vFacturation() {
     const matchFilter = facFilter === 'Tous' ||
       (facFilter === '≤ 3 jours' ? isRapid :
        facFilter === '> 3 jours' ? isLong : true);
-    const matchQ = !qHist || [inv.id, inv.num, inv.dossier, ...(inv.groupedRefs || []), inv.client, inv.contact, inv.obs].join(' ').toLowerCase().includes(qHist);
+    const matchQ = !qHist || [inv.id, inv.num, inv.label, inv.dossier, ...(inv.groupedRefs || []), inv.client, inv.contact, inv.obs].join(' ').toLowerCase().includes(qHist);
     return matchFilter && matchQ;
   });
 
@@ -8433,7 +8446,7 @@ function vFacturation() {
         const editAct = inv.isGrouped ? 'editGroupedInvoice' : (inv.category === 'transport' ? 'facturerTransport' : inv.category === 'entrepot' ? 'facturerEntrepot' : 'facturerDossierTransit');
         const editId = inv.isGrouped ? inv.id : (inv.dossier || inv.transportId || inv.reparationId || inv.id);
         return `<tr style="border-left:4px solid ${inv.isGrouped ? '#2563EB' : 'var(--ok)'}">
-         <td><span class="ref" style="font-size:13.5px;font-weight:700;color:var(--blue)">${esc(inv.num)}</span></td>
+         <td>${renderInvoiceNumBtn(inv)}</td>
          <td>${renderInvoiceOpRefCell(inv)}</td>
          <td><b>${esc(inv.client)}</b></td>
          <td><span>${fmt(inv.opDate || inv.depotDate || inv.livDate || inv.date)}</span></td>
@@ -8483,7 +8496,7 @@ function vRecouvrement() {
 
   const qRecHist = (recHistQ || '').toLowerCase().trim();
   const filteredPaid = paidInvoices.filter(i => {
-    return !qRecHist || [i.id, i.num, i.dossier, i.client, i.recRef, i.recMode, i.obs].join(' ').toLowerCase().includes(qRecHist);
+    return !qRecHist || [i.id, i.num, i.label, i.dossier, ...(i.groupedRefs || []), i.client, i.recRef, i.recMode, i.obs].join(' ').toLowerCase().includes(qRecHist);
   });
 
   const totDom = domainInvoices.length;
@@ -8564,7 +8577,7 @@ function vRecouvrement() {
         const attenteJours = calcDelaiFacture(inv.date, TODAY_ISO) || 0;
         const isLateWait = attenteJours > 15;
         return `<tr style="cursor:pointer;border-left:4px solid ${isLateWait ? 'var(--bad)' : '#EA580C'}" data-act="viewFactureDetail" data-id="${esc(inv.id)}" title="Cliquer pour consulter toutes les opérations concernées par ce dossier de facturation">
-         <td><span class="ref" style="font-size:13.5px;font-weight:700;color:var(--blue)">${esc(inv.num)}</span></td>
+         <td>${renderInvoiceNumBtn(inv)}</td>
          <td>
           ${renderInvoiceOpRefCell(inv)}
          </td>
@@ -8628,7 +8641,7 @@ function vRecouvrement() {
        ${filteredPaid.map(inv => {
         const dRec = inv.delaiRecouvrement != null ? inv.delaiRecouvrement : calcDelaiFacture(inv.date, inv.recDate || TODAY_ISO);
         return `<tr style="cursor:pointer;border-left:4px solid var(--ok)" data-act="viewFactureDetail" data-id="${esc(inv.id)}" title="Cliquer pour voir le détail de toutes les opérations de ce dossier">
-         <td><span class="ref" style="font-size:13.5px;font-weight:700">${esc(inv.num)}</span></td>
+         <td>${renderInvoiceNumBtn(inv)}</td>
          <td>
           ${renderInvoiceOpRefCell(inv)}
          </td>
@@ -8755,7 +8768,8 @@ function facturerGroupe(cat = facSub){
         <span>📝</span> Références du dossier de facturation groupée
       </h4>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px">
-        ${fld('N° de dossier / Facture groupée', 'num', 'text', { req: 1, value: defNum, ph: 'Ex: FAC-GRP-2026-006' })}
+        ${fld('N° de facturation unique', 'num', 'text', { req: 1, value: defNum, ph: 'Ex: FAC-GRP-2026-006' })}
+        ${fld('Libellé de facturation', 'label', 'text', { req: 1, value: `Facturation groupée ${catLabel} (${items.length} op.)`, ph: 'Ex: Facturation lot Transit Semaine 48' })}
         ${fld('Date de facturation', 'date', 'date', { req: 1, value: TODAY_ISO })}
         ${fld('Client facturé', 'client', 'text', { req: 1, value: defClient })}
       </div>
@@ -8784,6 +8798,7 @@ function facturerGroupe(cat = facSub){
         const newInv = {
           id: invId,
           num: facNum,
+          label: (data.label || '').trim(),
           site: cS,
           category: cat,
           isGrouped: true,
@@ -8851,7 +8866,8 @@ function editGroupedInvoice(invId){
         ${refs.map(r => `<span class="badge b-info" style="font-weight:700">${esc(r)}</span>`).join('')}
       </div>
     </div>` +
-    fld('N° de dossier / Facture groupée', 'num', 'text', { req: 1, value: inv.num }) +
+    fld('N° de facturation unique', 'num', 'text', { req: 1, value: inv.num }) +
+    fld('Libellé de facturation', 'label', 'text', { value: inv.label || '' }) +
     fld('Date de facturation', 'date', 'date', { req: 1, value: inv.date || TODAY_ISO }) +
     fld('Client facturé', 'client', 'text', { req: 1, value: inv.client || '' }) +
     fld('Observations', 'obs', 'textarea', { full: 1, value: inv.obs || '' }),
@@ -8861,6 +8877,7 @@ function editGroupedInvoice(invId){
       if (Object.keys(e).length) return e;
       save(`Facture groupée ${data.num.trim()} mise à jour.`, () => {
         inv.num = data.num.trim();
+        inv.label = (data.label || '').trim();
         inv.date = data.date;
         inv.client = data.client.trim();
         inv.obs = data.obs?.trim() || '';
