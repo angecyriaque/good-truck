@@ -4069,7 +4069,7 @@ function renderDashRecouvrement(cS, sObj, period) {
          <td><b>${esc(inv.client || 'Client')}</b></td>
          <td>${fmt(inv.date)}</td>
          <td>${(inv.retardJours || 0) > 0 ? `<span class="badge b-bad">${inv.retardJours} j de retard</span>` : '<span class="badge b-ok">Dans les délais</span>'}</td>
-         <td><button class="btn small primary" data-act="validerRecouvrement" data-id="${inv.id}">✓ Valider Recouvrement</button></td>
+         <td style="white-space:nowrap;display:flex;gap:6px"><button class="btn small" data-act="viewFactureDetail" data-id="${esc(inv.id)}">👁️ Détails</button><button class="btn small primary" data-act="validerRecouvrement" data-id="${inv.id}">✓ Valider Recouvrement</button></td>
         </tr>`;
       }).join('') || '<tr><td colspan="7" class="empty" style="padding:16px">🎉 Toutes les factures émises ont été recouvrées et soldées !</td></tr>'}
      </tbody>
@@ -7979,6 +7979,172 @@ function renderInvoiceOpRefCell(inv){
     `<button class="refchip" style="border:0;background:none;color:var(--blue);font-weight:700;cursor:pointer;padding:0" data-dossier="${esc(inv.dossier)}">🚢 ${esc(inv.dossier)}${inv.cont ? ' · ' + esc(inv.cont) : ''}</button>`;
 }
 
+function resolveInvoiceOperations(inv){
+  const cat = inv.category || (inv.transportId ? 'transport' : inv.reparationId ? 'entrepot' : 'transit');
+  const refs = (inv.isGrouped && Array.isArray(inv.groupedRefs) && inv.groupedRefs.length)
+    ? inv.groupedRefs
+    : [inv.transportId || inv.reparationId || inv.dossier || inv.id].filter(Boolean);
+  const savedItems = Array.isArray(inv.groupedItems) ? inv.groupedItems : [];
+
+  return refs.map(ref => {
+    const saved = savedItems.find(x => x.ref === ref || x.id === ref);
+    if (cat === 'transit') {
+      const d = (S.dossiers || []).find(x => x.num === ref || x.id === ref);
+      return {
+        cat: 'transit',
+        ref: d ? d.num : ref,
+        dossierId: d ? d.id : null,
+        col1: d ? (d.cont || '—') : (saved?.sub || '—'),
+        col2: d ? (`${d.lam || '—'} · B/L ${d.bl || '—'}`) : (saved?.sub || '—'),
+        opDate: d ? (d.D6 || d.depotage?.date || d.D5 || d.D3 || inv.opDate || inv.date) : (saved?.opDate || inv.opDate || inv.date),
+        qty: d ? (d.depotage?.total || d.qty || 140) : (saved?.qty || 0),
+        client: d?.client || saved?.client || inv.client || 'SKCI',
+        status: d ? (d.status === 'Clôturé' ? 'Clôturé' : 'Dépotage validé') : 'Facturé'
+      };
+    } else if (cat === 'entrepot') {
+      const r = (S.reparations || []).find(x => x.id === ref || x.lot === ref);
+      return {
+        cat: 'entrepot',
+        ref: r ? r.id : ref,
+        col1: r ? (r.kind || 'Entrepôt') : (saved?.sub?.split('·')[0]?.trim() || 'Entrepôt'),
+        col2: r ? ('Lot ' + (r.lot || '—')) : (saved?.sub || '—'),
+        opDate: r ? (r.dateOp || r.date?.slice(0, 10) || inv.opDate || inv.date) : (saved?.opDate || inv.opDate || inv.date),
+        qty: r ? (+r.qty || 0) : (saved?.qty || 0),
+        client: saved?.client || inv.client || 'SKCI',
+        status: r ? (r.status || 'Réalisée') : 'Réalisée'
+      };
+    } else {
+      const t = (S.transports || []).find(x => x.id === ref || x.itr === ref);
+      return {
+        cat: 'transport',
+        ref: t ? t.id : ref,
+        col1: t ? (t.to || '—') : (saved?.sub?.split('·')[0]?.trim() || '—'),
+        col2: t ? (`${t.trans || '—'}${t.veh ? ' · ' + t.veh : ''}`) : (saved?.sub || '—'),
+        opDate: t ? (t.arrR || t.arrP || inv.opDate || inv.date) : (saved?.opDate || inv.opDate || inv.date),
+        qty: t ? (+t.qty || 0) : (saved?.qty || 0),
+        client: t?.to?.split('·')[0]?.trim() || saved?.client || inv.client || 'Client',
+        status: t ? (t.status || 'Livré') : 'Livré'
+      };
+    }
+  });
+}
+
+function renderInvoiceOpsTable(inv){
+  const cat = inv.category || (inv.transportId ? 'transport' : inv.reparationId ? 'entrepot' : 'transit');
+  const ops = resolveInvoiceOperations(inv);
+  const totalPal = ops.reduce((a, o) => a + (+o.qty || 0), 0);
+  const catMeta = cat === 'entrepot'
+    ? { icon: '🏭', label: 'Entrepôt (Door Swap & Soudure)', h1: 'Type d’opération', h2: 'Lot Entrepôt', hDate: 'Date Réalisation', color: '#16A34A' }
+    : cat === 'transport'
+      ? { icon: '🚚', label: 'Transport & Livraisons', h1: 'Destination Client', h2: 'Transporteur & Camion', hDate: 'Date Livraison', color: '#D97706' }
+      : { icon: '🚢', label: 'Transit Maritime', h1: 'Conteneur (TC)', h2: 'Armateur & B/L', hDate: 'Date Dépotage', color: '#2563EB' };
+
+  return `<div style="background:#FFFFFF;border:1px solid #CBD5E1;border-left:4px solid ${catMeta.color};border-radius:10px;padding:12px 14px;margin:12px 0">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+      <div style="font-weight:800;font-size:13.5px;color:#0F172A;display:flex;align-items:center;gap:6px">
+        <span>${catMeta.icon}</span> Opérations concernées par ce dossier de facturation (${ops.length} opération${ops.length > 1 ? 's' : ''} · ${catMeta.label})
+      </div>
+      <span class="badge b-info" style="font-weight:700">Total : ${n0(totalPal)} palettes</span>
+    </div>
+    <div style="max-height:240px;overflow-y:auto;border:1px solid #E2E8F0;border-radius:8px">
+      <table style="margin:0;font-size:12.5px">
+        <thead>
+          <tr>
+            <th>Réf. Opération</th>
+            <th>${catMeta.h1}</th>
+            <th>${catMeta.h2}</th>
+            <th>${catMeta.hDate}</th>
+            <th class="right">Palettes</th>
+            <th>Client</th>
+            <th>Statut</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${ops.map(op => `<tr>
+            <td>${op.dossierId
+              ? `<button type="button" class="refchip" style="border:0;background:none;color:var(--blue);font-weight:800;cursor:pointer;padding:0" onclick="closeModal();openDossier('${esc(op.dossierId)}',false)">${esc(op.ref)}</button>`
+              : `<b style="color:var(--blue)">${esc(op.ref)}</b>`}</td>
+            <td><b class="num">${esc(op.col1)}</b></td>
+            <td><small class="muted">${esc(op.col2)}</small></td>
+            <td><b>${fmt(op.opDate)}</b></td>
+            <td class="right num"><b>${n0(op.qty)}</b></td>
+            <td>${esc(op.client)}</td>
+            <td><span class="badge b-ok" style="font-size:11px">✓ ${esc(op.status)}</span></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
+function viewFactureDetail(invId){
+  normalizeInvoicesCategory();
+  const inv = (S.invoices || []).find(i => i.id === invId || i.num === invId);
+  if(!inv){ toast('Dossier de facturation introuvable.','bad'); return; }
+
+  const cat = inv.category || 'transit';
+  const catBadge = cat === 'entrepot'
+    ? '<span class="badge b-warn" style="font-weight:700">🏭 Catégorie : Entrepôt uniquement</span>'
+    : cat === 'transport'
+      ? '<span class="badge b-info" style="font-weight:700">🚚 Catégorie : Transport uniquement</span>'
+      : '<span class="badge b-ok" style="font-weight:700">🚢 Catégorie : Transit uniquement</span>';
+  const isRec = inv.recStatus === 'Recouvré';
+  const ops = resolveInvoiceOperations(inv);
+  const attenteJours = calcDelaiFacture(inv.date, TODAY_ISO) || 0;
+
+  openModal(
+    `📋 Détail du Dossier de Facturation · ${inv.num}`,
+    `<div style="background:linear-gradient(135deg,#F8FAFC 0%,#EFF6FF 100%);border:1.5px solid #BFDBFE;border-radius:12px;padding:16px 18px;margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;padding-bottom:12px;border-bottom:1px solid #DBEAFE;margin-bottom:12px">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="font-size:20px;font-weight:900;color:#1E3A8A" class="num">${esc(inv.num)}</span>
+            ${catBadge}
+            ${ops.length > 1 ? `<span class="badge b-info" style="font-weight:700">📦 Facture groupée (${ops.length} opérations)</span>` : ''}
+          </div>
+          <div style="font-size:12.5px;color:#475569;margin-top:5px">
+            Client facturé : <b style="color:#0F172A">${esc(inv.client || '—')}</b> · Date de facturation : <b>${fmt(inv.date)}</b>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          ${isRec
+            ? '<span class="badge b-ok" style="font-size:12.5px;padding:5px 12px;font-weight:800">✓ Soldé & Recouvré</span>'
+            : `<span class="badge b-warn" style="font-size:12.5px;padding:5px 12px;font-weight:800">⏳ En attente de recouvrement (${attenteJours} j)</span>`}
+          ${!isRec && canEdit('recouvrement') ? `<button type="button" class="btn small primary" onclick="closeModal();validerRecouvrement('${esc(inv.id)}')">✓ Valider / Émettre Recouvrement</button>` : ''}
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;font-size:12.5px">
+        <div style="background:#fff;border:1px solid #E2E8F0;border-radius:8px;padding:8px 11px">
+          <small class="muted">Délai de facturation</small>
+          <div style="font-weight:800;font-size:14px;color:#0369A1;margin-top:2px">${inv.delaiFacture != null ? inv.delaiFacture + ' jour' + (inv.delaiFacture > 1 ? 's' : '') : '—'}</div>
+        </div>
+        <div style="background:#fff;border:1px solid #E2E8F0;border-radius:8px;padding:8px 11px">
+          <small class="muted">Opérations regroupées</small>
+          <div style="font-weight:800;font-size:14px;color:#1E3A8A;margin-top:2px">${ops.length} opération${ops.length > 1 ? 's' : ''}</div>
+        </div>
+        ${isRec ? `
+          <div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:8px 11px">
+            <small class="muted">Date de recouvrement</small>
+            <div style="font-weight:800;font-size:14px;color:#15803D;margin-top:2px">${fmt(inv.recDate || inv.date)} (${inv.delaiRecouvrement != null ? inv.delaiRecouvrement + ' j' : '—'})</div>
+          </div>
+          <div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:8px 11px">
+            <small class="muted">Mode & Réf. Règlement</small>
+            <div style="font-weight:700;font-size:12.5px;color:#166534;margin-top:2px">${esc(inv.recMode || 'Virement')} · ${esc(inv.recRef || '—')}</div>
+          </div>
+        ` : ''}
+      </div>
+    </div>
+
+    ${renderInvoiceOpsTable(inv)}
+
+    ${inv.obs ? `<div style="padding:10px 14px;background:var(--surface-2);border-radius:8px;border:1px solid var(--line);font-size:12.5px"><b>Observations :</b> ${esc(inv.obs)}</div>` : ''}`,
+    '',
+    () => { closeModal(); },
+    { wide: true, noSubmit: true, closeText: 'Fermer' }
+  );
+}
+
 /* ===================== Vue Facturation (Pilotage & Traçabilité des Délais) ===================== */
 function vFacturation() {
   const cS = curSite(), sObj = curSiteObj();
@@ -8120,7 +8286,7 @@ function vFacturation() {
       </div>
     ` : `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 14px;margin-bottom:12px;background:var(--surface-2);border:1px dashed var(--line);border-radius:10px;font-size:12.5px;color:var(--muted)">
-       <span>☑️ <b>Facturation groupée :</b> cochez plusieurs opérations dans le tableau ci-dessous pour créer un dossier de facturation unique et les facturer en un seul coup.</span>
+       <span>☑️ <b>Facturation groupée (${labelMetier} uniquement) :</b> cochez plusieurs opérations de cette catégorie pour les regrouper sous un seul numéro de facture et les transmettre en une seule ligne au Recouvrement.</span>
        ${pendingList.length > 1 ? `<button type="button" class="btn small" data-act="selectAllFac">Tout sélectionner (${pendingList.length})</button>` : ''}
       </div>
     `) : ''}
@@ -8278,8 +8444,9 @@ function vFacturation() {
           </span>
          </td>
          <td><span class="badge b-ok">✓ Facturé</span></td>
-         <td style="white-space:nowrap">
-          <button class="btn small" data-act="${editAct}" data-id="${esc(editId)}" title="Modifier le numéro ou la date de facture">✏️ Modifier Réf.</button>
+         <td style="white-space:nowrap;display:flex;gap:6px">
+          <button class="btn small" data-act="viewFactureDetail" data-id="${esc(inv.id)}" title="Voir le détail de toutes les opérations de ce dossier">👁️ Détails</button>
+          <button class="btn small" data-act="${editAct}" data-id="${esc(editId)}" title="Modifier le numéro ou la date de facture">✏️ Modifier</button>
          </td>
         </tr>`;
        }).join('') || '<tr><td colspan="8" class="empty">Aucune opération facturée enregistrée pour ces critères de recherche.</td></tr>'}
@@ -8374,7 +8541,7 @@ function vRecouvrement() {
       <h3 style="margin:0;color:#C2410C;display:flex;align-items:center;gap:8px">
        💳 1. Suivi des opérations en cours de recouvrement · ${domainTitle} (${unpaidInvoices.length})
       </h3>
-      <small class="muted">Opérations préalablement facturées transmises automatiquement ici. Cliquez sur « Valider Recouvrement » dès réception du règlement.</small>
+      <small class="muted">Chaque dossier facturé (individuel ou groupé par catégorie) apparaît sur une seule ligne. Cliquez sur une ligne ou sur « 👁️ Détails » pour afficher toutes les opérations concernées.</small>
      </div>
     </div>
 
@@ -8396,7 +8563,7 @@ function vRecouvrement() {
        ${unpaidInvoices.map(inv => {
         const attenteJours = calcDelaiFacture(inv.date, TODAY_ISO) || 0;
         const isLateWait = attenteJours > 15;
-        return `<tr style="border-left:4px solid ${isLateWait ? 'var(--bad)' : '#EA580C'}">
+        return `<tr style="cursor:pointer;border-left:4px solid ${isLateWait ? 'var(--bad)' : '#EA580C'}" data-act="viewFactureDetail" data-id="${esc(inv.id)}" title="Cliquer pour consulter toutes les opérations concernées par ce dossier de facturation">
          <td><span class="ref" style="font-size:13.5px;font-weight:700;color:var(--blue)">${esc(inv.num)}</span></td>
          <td>
           ${renderInvoiceOpRefCell(inv)}
@@ -8414,7 +8581,8 @@ function vRecouvrement() {
           </span>
          </td>
          <td><span class="badge b-warn" style="font-weight:700">⏳ En attente de règlement</span></td>
-         <td style="white-space:nowrap">
+         <td style="white-space:nowrap;display:flex;gap:6px" onclick="event.stopPropagation()">
+          <button class="btn small" data-act="viewFactureDetail" data-id="${esc(inv.id)}" title="Voir toutes les opérations incluses dans ce dossier">👁️ Détails</button>
           <button class="btn small primary${lockCls('recouvrement')}" data-act="validerRecouvrement" data-id="${inv.id}">✓ Valider Recouvrement</button>
          </td>
         </tr>`;
@@ -8459,7 +8627,7 @@ function vRecouvrement() {
       <tbody>
        ${filteredPaid.map(inv => {
         const dRec = inv.delaiRecouvrement != null ? inv.delaiRecouvrement : calcDelaiFacture(inv.date, inv.recDate || TODAY_ISO);
-        return `<tr style="border-left:4px solid var(--ok)">
+        return `<tr style="cursor:pointer;border-left:4px solid var(--ok)" data-act="viewFactureDetail" data-id="${esc(inv.id)}" title="Cliquer pour voir le détail de toutes les opérations de ce dossier">
          <td><span class="ref" style="font-size:13.5px;font-weight:700">${esc(inv.num)}</span></td>
          <td>
           ${renderInvoiceOpRefCell(inv)}
@@ -8477,7 +8645,8 @@ function vRecouvrement() {
           <small class="muted">${esc(inv.recRef || inv.obs || 'Règlement validé')}</small>
          </td>
          <td><span class="badge b-ok" style="font-weight:700">✓ Soldé & Recouvré</span></td>
-         <td style="white-space:nowrap">
+         <td style="white-space:nowrap;display:flex;gap:6px" onclick="event.stopPropagation()">
+          <button class="btn small" data-act="viewFactureDetail" data-id="${esc(inv.id)}" title="Voir toutes les opérations incluses dans ce dossier">👁️ Détails</button>
           <button class="btn small" data-act="validerRecouvrement" data-id="${inv.id}" title="Consulter ou rectifier les références de recouvrement">✏️ Modifier</button>
          </td>
         </tr>`;
@@ -8558,7 +8727,7 @@ function facturerGroupe(cat = facSub){
           <span style="font-size:22px">${catIcon}</span>
           <div>
             <div style="font-size:15.5px;font-weight:800;color:#1E3A8A">Création d’un dossier de facturation groupée (${items.length} opérations)</div>
-            <div style="font-size:12px;color:#1E40AF">Toutes les opérations sélectionnées seront facturées ensemble sous un numéro unique et transmises au Recouvrement.</div>
+            <div style="font-size:12px;color:#1E40AF">Regroupement strictement limité à la catégorie <b>${catLabel}</b>. Un seul numéro de facture regroupera ces opérations sur une seule ligne dans le Recouvrement.</div>
           </div>
         </div>
         <span class="badge b-info" style="font-weight:800;font-size:12.5px">Total : ${n0(totalPal)} palettes</span>
@@ -9274,6 +9443,7 @@ function validerRecouvrement(invId){
         <div><small class="muted">Délai initial de facturation :</small><br><span class="badge b-info">${inv.delaiFacture != null ? inv.delaiFacture + ' jours' : '—'}</span></div>
       </div>
     </div>` +
+    renderInvoiceOpsTable(inv) +
     fld('Date de règlement / encaissement', 'recDate', 'date', { req: 1, value: inv.recDate || TODAY_ISO }) +
     fld('Mode de règlement client', 'recMode', 'select', {
       req: 1,
@@ -9306,12 +9476,15 @@ function validerRecouvrement(invId){
         inv.balance = 0;
         inv.obs = data.obs?.trim() || inv.obs || '';
 
-        const dos = (S.dossiers || []).find(d => d.num === inv.dossier);
-        if (dos && dos.facture) {
-          dos.facture.recStatus = 'Recouvré';
-          dos.facture.recDate = data.recDate;
-          dos.facture.delaiRecouvrement = delaiRec;
-        }
+        const linkedRefs = (inv.isGrouped && Array.isArray(inv.groupedRefs) && inv.groupedRefs.length) ? inv.groupedRefs : [inv.dossier];
+        linkedRefs.forEach(ref => {
+          const dos = (S.dossiers || []).find(d => d.num === ref || d.id === ref);
+          if (dos && dos.facture) {
+            dos.facture.recStatus = 'Recouvré';
+            dos.facture.recDate = data.recDate;
+            dos.facture.delaiRecouvrement = delaiRec;
+          }
+        });
 
         audit('Recouvrement validé', inv.num, `Facture ${inv.num} recouvrée en ${delaiRec} j · Réf: ${data.recRef}`);
         closeModal();
@@ -10794,7 +10967,7 @@ document.addEventListener('click',e=>{
   finishReparation:()=>finishReparation(id),
   commentMove:()=>commentMove(id),
   newTransport,newDemandeTransport,newDestination,newLivraison,newOperateur,newConv,selectDossierChat:()=>selectDossierChat(),openChatOp:()=>{closeModal();openConvFor(a.dataset.op, a.dataset.acttype);},goTabEntrepot:()=>{ent='stock';goTab('entrepot');},goTransportTab:()=>{lvSub='suivi';goTab('transport');},newUser,newDriver,
-  facturerDossierTransit:()=>facturerDossierTransit(id),facturerTransport:()=>facturerTransport(id),facturerEntrepot:()=>facturerEntrepot(id),facturerGroupe:()=>facturerGroupe(facSub),editGroupedInvoice:()=>editGroupedInvoice(id),clearFacSel:()=>{facSel[facSub].clear();render();},selectAllFac:()=>{const cS=curSite();normalizeInvoicesCategory();const list=facSub==='transit'?siteDossiers(cS).filter(d=>Boolean(d.D6||d.status==='Clôturé'||d.depotage)&&!getInvoiceForDossier(d.num)).map(d=>d.num):facSub==='entrepot'?siteReparations(cS).filter(r=>(r.kind==='DOOR SWAP'||r.kind==='Soudure')&&!getInvoiceForReparation(r.id,r.lot)).map(r=>r.id):siteTransports(cS).filter(t=>Boolean(t.arrR||['Livré','Clôturé'].includes(t.status)||t.shipped)&&!getInvoiceForTransport(t.id,t.itr)).map(t=>t.id);facSel[facSub]=new Set(list);render();},validerRecouvrement:()=>validerRecouvrement(id),goRecouvrementSub:()=>{recSub=a.dataset.sub||'transit';goTab('recouvrement')},newInvoice:()=>newInvoice(id),viewInvoice:()=>viewInvoice(id),newPayment:()=>newPayment(id),newRelance:()=>newRelance(id),printRecouvrement,
+  facturerDossierTransit:()=>facturerDossierTransit(id),facturerTransport:()=>facturerTransport(id),facturerEntrepot:()=>facturerEntrepot(id),facturerGroupe:()=>facturerGroupe(facSub),editGroupedInvoice:()=>editGroupedInvoice(id),viewFactureDetail:()=>viewFactureDetail(id),clearFacSel:()=>{facSel[facSub].clear();render();},selectAllFac:()=>{const cS=curSite();normalizeInvoicesCategory();const list=facSub==='transit'?siteDossiers(cS).filter(d=>Boolean(d.D6||d.status==='Clôturé'||d.depotage)&&!getInvoiceForDossier(d.num)).map(d=>d.num):facSub==='entrepot'?siteReparations(cS).filter(r=>(r.kind==='DOOR SWAP'||r.kind==='Soudure')&&!getInvoiceForReparation(r.id,r.lot)).map(r=>r.id):siteTransports(cS).filter(t=>Boolean(t.arrR||['Livré','Clôturé'].includes(t.status)||t.shipped)&&!getInvoiceForTransport(t.id,t.itr)).map(t=>t.id);facSel[facSub]=new Set(list);render();},validerRecouvrement:()=>validerRecouvrement(id),goRecouvrementSub:()=>{recSub=a.dataset.sub||'transit';goTab('recouvrement')},newInvoice:()=>newInvoice(id),viewInvoice:()=>viewInvoice(id),newPayment:()=>newPayment(id),newRelance:()=>newRelance(id),printRecouvrement,
   validerStockPlanif:()=>validerStockPlanif(id),
   confirmerCamionPlanif:()=>confirmerCamionPlanif(id),
   goSuiviTransports:()=>{lvSub='suivi';goTab('livraisons')},
