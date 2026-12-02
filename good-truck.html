@@ -1031,7 +1031,7 @@ function seed(){
   {id:'DST-08',site:'abidjan',name:'ITCA · Usine Bonoua',client:'ITCA',pool:'Global',address:'Zone Agro-industrielle de Bonoua',contact:'M. Niamkey · +225 05 66 77 88 99',active:true}
  ];
  const DEP=(d6,total,model='MB5',status='Validée',recId='',cat='sale')=>({date:iso(d6),status,recId,total,model,cat,by:'u3',at:ago(d6,11)});
- const D=(num,cont,bl,lam,tr,o,status='Ouvert',comments=[],depotage=null)=>({id:num,num,cont,bl,lam,trans:tr||'',status,createdBy:'u3',createdAt:ago(o.D1??-10,8),updatedBy:'u3',updatedAt:ago(-1,16),
+ const D=(num,cont,bl,lam,tr,o,status='Ouvert',comments=[],depotage=null)=>({id:num,num,ot:'OT-'+num.replace(/^GT-/,''),cont,bl,lam,trans:tr||'',status,createdBy:'u3',createdAt:ago(o.D1??-10,8),updatedBy:'u3',updatedAt:ago(-1,16),
    D1:o.D1!=null?iso(o.D1):'',D2:o.D2!=null?iso(o.D2):'',D3:o.D3!=null?iso(o.D3):'',D4:o.D4!=null?iso(o.D4):'',D5:o.D5!=null?iso(o.D5):'',D6:o.D6!=null?iso(o.D6):'',D7:o.D7!=null?iso(o.D7):'',D8:o.D8!=null?iso(o.D8):'',depotage,comments});
  const C=(a,n,t)=>({id:'c'+Math.random().toString(36).slice(2,8),author:a,t:ago(n,10,15),text:t,history:[]});
  const dossiers=[
@@ -3655,7 +3655,7 @@ function renderDashFacturation(cS, sObj, period) {
   // Opérations éligibles à facturer par catégorie
   const allSiteDoss = siteDossiers(cS);
   const transitCompleted = allSiteDoss.filter(d => Boolean(d.D6 || d.status === 'Clôturé' || d.depotage));
-  const transitPending = transitCompleted.filter(d => !getInvoiceForDossier(d.num));
+  const transitPending = transitCompleted.filter(d => !getInvoiceForDossier(d.num, d.id, d.cont));
 
   const allSiteReps = siteReparations(cS).filter(r => r.kind === 'DOOR SWAP' || r.kind === 'Soudure' || r.kind === 'Réparation');
   const entrepotPending = allSiteReps.filter(r => !getInvoiceForReparation(r.id, r.lot));
@@ -4083,7 +4083,7 @@ function vTransit(){
  const by=k=>sDoss.filter(d=>k==='tous'||(k==='clos'?d.status==='Clôturé':k==='ok'?delay(d).app==='On Time':k==='watch'?delay(d).k==='watch':k==='warn'?delay(d).k==='warn':k==='bad'?delay(d).app==='Off Time':delay(d).k==='anom'));
  const chips=[['tous','Tous'],['ok','On Time'],['bad','Off Time'],['watch','En cours'],['anom','Anomalies'],['clos','Clôturés']];
  const q=fQ.toLowerCase();
- const rows=by(fFilter).filter(d=>(!fTrans||d.trans===fTrans)&&(!q||[d.num,d.cont,d.bl,d.trans,d.lam,...d.comments.map(c=>c.text)].join(' ').toLowerCase().includes(q)));
+ const rows=by(fFilter).filter(d=>(!fTrans||d.trans===fTrans)&&(!q||[d.num,d.ot||'',d.cont,d.bl,d.trans,d.lam,...d.comments.map(c=>c.text)].join(' ').toLowerCase().includes(q)));
  const open=sDoss.filter(d=>d.status!=='Clôturé');
  const closed=sDoss.filter(d=>d.status==='Clôturé');
  const avg=(()=>{const x=sDoss.filter(d=>d.D8&&delay(d).n!=null&&delay(d).k!=='anom').map(d=>delay(d).n);return x.length?Math.round(x.reduce((a,b)=>a+b,0)/x.length):'—'})();
@@ -4093,7 +4093,7 @@ function vTransit(){
 
  let tableContent='';
  if(!rows.length){
-  tableContent='<tr><td colspan="10" class="empty">Aucun dossier ne correspond à ces filtres.</td></tr>';
+  tableContent='<tr><td colspan="11" class="empty">Aucun dossier ne correspond à ces filtres.</td></tr>';
  } else if(fFilter==='clos'){
   tableContent=closedRows.map(d=>renderDossierRow(d,true)).join('');
  } else if(fFilter!=='tous'){
@@ -4105,23 +4105,23 @@ function vTransit(){
   
   tableContent=`
    <tr style="background:#EFF6FF;border-top:2px solid #BFDBFE;border-bottom:2px solid #BFDBFE">
-    <td colspan="10" style="padding:10px 14px;font-weight:700;color:#1E40AF">
+    <td colspan="11" style="padding:10px 14px;font-weight:700;color:#1E40AF">
      <div style="display:flex;align-items:center;justify-content:space-between">
       <span>⏳ DOSSIERS EN COURS DE TRAITEMENT (${openRows.length})</span>
       <small style="color:#3B82F6;font-weight:600">Franchise active</small>
      </div>
     </td>
    </tr>
-   ${rOpen||'<tr><td colspan="10" class="empty">Aucun dossier en cours.</td></tr>'}
+   ${rOpen||'<tr><td colspan="11" class="empty">Aucun dossier en cours.</td></tr>'}
    <tr style="background:#F8FAFC;border-top:2px solid #CBD5E1;border-bottom:2px solid #CBD5E1">
-    <td colspan="10" style="padding:10px 14px;font-weight:700;color:#334155">
+    <td colspan="11" style="padding:10px 14px;font-weight:700;color:#334155">
      <div style="display:flex;align-items:center;justify-content:space-between">
       <span>✅ DOSSIERS CLÔTURÉS (${closedRows.length})</span>
       <small style="color:#64748B;font-weight:600">Conteneurs retournés au port</small>
      </div>
     </td>
    </tr>
-   ${rClosed||'<tr><td colspan="10" class="empty">Aucun dossier clôturé.</td></tr>'}
+   ${rClosed||'<tr><td colspan="11" class="empty">Aucun dossier clôturé.</td></tr>'}
   `;
  }
 
@@ -4130,19 +4130,24 @@ function vTransit(){
   `<div><b>${open.length}</b>dossiers ouverts</div><div><b>${closed.length}</b>dossiers clôturés</div><div><b>${avg} j</b>franchise moyenne</div>`)+
   viewOnlyNotice('transit', curSite())+
  `<div class="toolbar">
-  <input class="field-inline grow" id="fq" type="search" placeholder="Rechercher un dossier, N° Conteneur(TC), BL, armateur, commentaire" value="${esc(fQ)}" aria-label="Rechercher dans les dossiers">
+  <input class="field-inline grow" id="fq" type="search" placeholder="Rechercher un dossier, N° OT, N° Conteneur(TC), BL, armateur, commentaire" value="${esc(fQ)}" aria-label="Rechercher dans les dossiers">
   <button class="btn primary${lockCls('transit')}" data-act="newDossier">${plus()}Nouveau dossier</button>
  </div>
  <div class="chips" style="margin-bottom:14px">${chips.map(([k,l])=>`<button class="chip" data-ff="${k}" aria-pressed="${fFilter===k}">${l}<span class="c">${by(k).length}</span></button>`).join('')}</div>
- <div class="tablewrap"><table><thead><tr><th>Dossier</th><th>N° Conteneur(TC)</th><th>N° Bon de Livraison</th><th>Armateur</th><th>ETA Navire</th><th>Date ATA (Navire)</th><th>Fin de franchise</th><th>Mise en livraison</th><th>Statut</th><th>Appréciation</th></tr></thead>
+ <div class="tablewrap"><table><thead><tr><th>Dossier</th><th>N° OT</th><th>N° Conteneur(TC)</th><th>N° Bon de Livraison</th><th>Armateur</th><th>ETA Navire</th><th>Date ATA (Navire)</th><th>Fin de franchise</th><th>Mise en livraison</th><th>Statut</th><th>Appréciation</th></tr></thead>
  <tbody>${tableContent}</tbody></table></div>`;
 }
 
 function renderDossierRow(d,isClosed){
  const borderStyle=isClosed?'border-left:4px solid #10B981;background:#FAFAFC;opacity:0.92':'border-left:4px solid #3B82F6';
+ const sameNumCount=(S.dossiers||[]).filter(x=>x.num===d.num).length;
  return `<tr class="click" data-dossier="${d.id}" tabindex="0" style="${borderStyle}">
-  <td><span class="ref" ${isClosed?'style="opacity:0.85"':''}>${d.num}</span></td>
-  <td class="num" ${isClosed?'style="opacity:0.85"':''}>${d.cont}</td>
+  <td>
+   <span class="ref" ${isClosed?'style="opacity:0.85"':''}>${esc(d.num)}</span>
+   ${sameNumCount>1?`<br><span class="badge b-info" style="font-size:10px;margin-top:3px;font-weight:700">📦 ${sameNumCount} TC</span>`:''}
+  </td>
+  <td>${d.ot?`<span class="badge" style="background:#F1F5F9;color:#1E293B;border:1px solid #CBD5E1;font-weight:700;font-size:11.5px">${esc(d.ot)}</span>`:'<span class="muted">—</span>'}</td>
+  <td class="num" ${isClosed?'style="opacity:0.85"':''}><b>${esc(d.cont)}</b></td>
   <td>${esc(d.bl)}</td>
   <td>${esc(d.lam)}</td>
   <td>${fmt(d.D2)||'<span class="muted">—</span>'}</td>
@@ -4170,10 +4175,10 @@ function gauge(d){const x=delay(d),v=x.n??x.el;
  </div>`}
 
 function findDepotTarget(id){
- let d = (S.dossiers||[]).find(x => x.id === id || x.num === id);
- let r = (S.receptions||[]).find(x => x.id === id || (d && d.depotage && x.id === d.depotage.recId) || (d && x.dossier === d.num));
+ let d = (S.dossiers||[]).find(x => x.id === id) || (S.dossiers||[]).find(x => x.num === id);
+ let r = (S.receptions||[]).find(x => x.id === id || (d && d.depotage && x.id === d.depotage.recId) || (d && x.dossierId && x.dossierId === d.id) || (d && x.dossier === d.num && (!x.cont || x.cont === d.cont)));
  if(!d && r){
-  d = (S.dossiers||[]).find(x => x.num === r.dossier || x.id === r.dossier);
+  d = (S.dossiers||[]).find(x => (r.dossierId && x.id === r.dossierId) || (x.num === r.dossier && (!r.cont || x.cont === r.cont))) || (S.dossiers||[]).find(x => x.num === r.dossier || x.id === r.dossier);
  }
  return { r, d };
 }
@@ -4467,6 +4472,7 @@ function ensureDepotageTransmis(d, totalQty=140, model='MB5'){
   id: recId,
   site: d.site || siteOf(d),
   dossier: d.num,
+  dossierId: d.id,
   cont: d.cont,
   date: '',
   total,
@@ -4692,13 +4698,24 @@ function openDossier(id,edit=false,silent=false){
     `}
    <button class="btn" data-act="openConv" data-dossier="${d.id}">Discuter</button>
    <button class="btn" data-act="copyFiche" data-id="${d.id}">Copier la fiche</button>
+   ${!clos?`<button class="btn${lockCls('transit')}" data-act="addTcToDossier" data-id="${d.id}">+ Ajouter un TC à ce dossier</button>`:''}
   </div>
   
   
   
+  ${(() => {
+    const sibs = (S.dossiers || []).filter(x => x.num === d.num);
+    if (sibs.length <= 1) return '';
+    return `<section class="panel" style="background:#EFF6FF;border:1.5px solid #93C5FD;padding:12px 14px">
+      <div style="font-size:12.5px;font-weight:800;color:#1E3A8A;margin-bottom:8px">📦 Dossier multi-conteneurs · ${esc(d.num)} (${sibs.length} TC rattachés${d.ot ? ' · OT : ' + esc(d.ot) : ''})</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${sibs.map(s => `<button type="button" class="btn small ${s.id === d.id ? 'primary' : ''}" data-act="openDossier" data-id="${esc(s.id)}" style="font-size:12px">${s.id === d.id ? '● ' : ''}${esc(s.cont)} <small style="opacity:.85">(${s.status === 'Clôturé' ? '✓ Clos' : s.D3 ? 'En cours' : 'Att. ATA'})</small></button>`).join('')}
+      </div>
+    </section>`;
+   })()}
   <section class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">1. Informations complètes de l’opération</h3>${arrived?badge('mute','🔒 Infos initiales verrouillées'):badge('info','Modifiables avant arrivée du navire')}</div>
    <div class="kv">
-    <div><span>Dossier</span><b>${d.num}</b></div><div><span>N° Conteneur(TC)</span><b class="num">${d.cont}</b></div>
+    <div><span>N° Dossier</span><b>${esc(d.num)}</b></div><div><span>N° OT (Ordre de Transit)</span><b>${d.ot?esc(d.ot):'<span class="muted">Non renseigné</span>'}</b></div><div><span>N° Conteneur(TC)</span><b class="num">${esc(d.cont)}</b></div>
     <div><span>N° Bon de Livraison</span><b>${esc(d.bl)}</b></div><div><span>Armateur</span><b>${esc(d.lam)}</b></div>
     <div><span>Transporteur affecté</span><b>${d.trans?esc(d.trans):'<span class="muted">Non affecté</span>'}</b></div><div><span>Palettes dépotées</span><b>${d.depotage?`${n0(d.depotage.total)} palettes (${esc(d.depotage.model||'MB5')})`:'<span class="muted">En attente de dépotage</span>'}</b></div>
     <div><span>ETA Navire</span><b>${fmt(d.D2)||'—'}</b></div>
@@ -4845,40 +4862,192 @@ const closeModal=()=>$('#modal').classList.remove('open');
 const submitBtn=()=>$('#mform button[type=submit]');
 const req=(data,keys)=>{const e={};keys.forEach(k=>{if(!String(data[k]??'').trim())e[k]='Champ obligatoire.'});return e};
 
-function newDossier(){
+function newDossier(prefill = null){
  if(!guard('transit'))return;
- openModal('Nouveau dossier de transit',
-  fld('N° Conteneur(TC)','cont','text',{req:1,ph:'Ex. MSCU0012345'})+
-  fld('N° Bon de Livraison','bl','text',{req:1,ph:'BL-ABJ-…'})+
-  fld('Armateur','lam','select',{req:1,options:armateursList(),blank:'Choisir'})+
-  fld('Quantité de palettes attendue','qty','number',{req:1,min:1,value:140,ph:'Ex. 140'})+
-  fld('ETA Navire','D2','date',{req:1,value:iso(2),min:TODAY_ISO,full:1})+
-  `<div class="full" style="background:var(--surface-2);border:1px dashed var(--blue);border-radius:8px;padding:10px 14px;font-size:13px;display:flex;align-items:center;justify-content:space-between;margin:4px 0 8px">
+ const nextSeq = (S.seq.GT || 109) + 1;
+ const suggestedNum = prefill?.num || ('GT-2026-' + nextSeq);
+ const suggestedOt = prefill?.ot || '';
+ const isAddingToExisting = Boolean(prefill?.num);
+
+ const renderTcRow = (idx, contVal = '', qtyVal = 140) => `
+  <div class="tc-row" data-tc-row="${idx}" style="display:grid;grid-template-columns:1.6fr 1fr auto;gap:8px;align-items:end;padding:8px 10px;background:#fff;border:1px solid #DBEAFE;border-radius:8px">
+   <div>
+    <label style="display:block;font-size:11.5px;font-weight:700;color:#334155;margin-bottom:3px">N° Conteneur (TC) #${idx + 1} <span class="req">*</span></label>
+    <input type="text" class="tc-cont-in" name="tc_cont_${idx}" value="${esc(contVal)}" placeholder="Ex. MSCU0012345" style="width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:7px;font-family:var(--mono,monospace);text-transform:uppercase">
+   </div>
+   <div>
+    <label style="display:block;font-size:11.5px;font-weight:700;color:#334155;margin-bottom:3px">Palettes attendues <span class="req">*</span></label>
+    <input type="number" class="tc-qty-in" name="tc_qty_${idx}" min="1" value="${qtyVal}" style="width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:7px">
+   </div>
+   <button type="button" class="btn small tc-del-btn" title="Retirer ce conteneur" style="height:34px;padding:0 10px;color:#DC2626;border-color:#FCA5A5">✕</button>
+  </div>`;
+
+ openModal(isAddingToExisting ? `Ajouter des TC au dossier ${prefill.num}` : 'Nouveau dossier de transit (Multi-TC)',
+  fld('N° Dossier (obligatoire)','num','text',{req:1,value:suggestedNum,ph:'Ex. GT-2026-110'})+
+  fld('N° OT (Ordre de Transit)','ot','text',{value:suggestedOt,ph:'Ex. OT-2026-045'})+
+  fld('N° Bon de Livraison (B/L)','bl','text',{req:1,value:prefill?.bl||'',ph:'BL-ABJ-…'})+
+  fld('Armateur','lam','select',{req:1,options:armateursList(),blank:'Choisir',value:prefill?.lam||''})+
+  fld('ETA Navire','D2','date',{req:1,value:prefill?.D2&&prefill.D2>=TODAY_ISO?prefill.D2:iso(2),min:TODAY_ISO,full:1})+
+  `<div class="full" style="background:#EFF6FF;border:1.5px solid #93C5FD;border-radius:10px;padding:12px 14px;margin:4px 0 8px">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+     <div>
+      <b style="color:#1E3A8A;font-size:13.5px">📦 Conteneurs (TC) rattachés à ce dossier</b>
+      <div style="font-size:11.5px;color:#1E40AF">Saisissez un ou plusieurs TC pour ce même numéro de dossier afin d’éviter les saisies multiples.</div>
+     </div>
+     <div style="display:flex;align-items:center;gap:8px">
+      <span id="tcSummaryBadge" class="badge b-info" style="font-weight:700">1 TC · 140 palettes</span>
+      <button type="button" id="btnAddTcRow" class="btn small primary">+ Ajouter un TC</button>
+     </div>
+    </div>
+    <div id="tcRowsList" style="display:flex;flex-direction:column;gap:8px">
+     ${renderTcRow(0, '', 140)}
+    </div>
+    <div id="tcRowsErr" style="color:#DC2626;font-size:12px;font-weight:600;margin-top:6px"></div>
+   </div>`+
+  `<div class="full" style="background:var(--surface-2);border:1px dashed var(--blue);border-radius:8px;padding:10px 14px;font-size:13px;display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px">
     <span>ℹ️ <b>Fin de franchise calculée :</b></span>
     <span id="previewFranchise" style="font-weight:700;color:var(--muted)">En attente d’arrivée navire (ATA + 21j)</span>
    </div>`+
   fld('Premier commentaire','c','textarea',{full:1})+
-  `<p class="note">La date ATA (Arrivée navire) et la fin de franchise ne sont pas saisies à la création. Vous confirmerez l’arrivée effective du navire via le bouton dédié dès l’accostage au port, ce qui déclenchera automatiquement le calcul des 21 jours de franchise.</p>`,
-  'Créer le dossier',data=>{
-   const e=req(data,['cont','bl','lam','qty','D2']);
-   if(data.cont&&!/^[A-Za-z]{4}\d{7}$/.test(data.cont.trim()))e.cont='Format attendu : 4 lettres et 7 chiffres (zéros conservés).';
-   const q=+(data.qty??0);
-   if(!Number.isInteger(q)||q<=0)e.qty='Saisissez une quantité entière supérieure à 0.';
-   if(data.D2&&data.D2<TODAY_ISO)e.D2='Aucune date antérieure ne doit être saisie.';
-   if(Object.keys(e).length)return e;
-   const n='GT-2026-'+(++S.seq.GT);
-   save(`Dossier ${n} créé (${q} palettes).`,()=>{
-    const d={id:n,num:n,site:curSite(),cont:data.cont.trim().toUpperCase(),bl:data.bl.trim(),lam:data.lam,qty:q,total:q,trans:'',status:'Ouvert',createdBy:S.me,createdAt:nowISO(),updatedBy:S.me,updatedAt:nowISO(),comments:[],D1:'',D2:data.D2,D3:'',D4:'',D5:'',D6:'',D7:'',D8:''};
-    if(data.c?.trim())d.comments.push({id:'c'+Date.now(),author:S.me,t:nowISO(),text:data.c.trim(),history:[]});
-    S.dossiers.unshift(d);audit('Création de dossier',n,`${d.cont} · ${d.bl} · ${d.lam} · ${q} palettes`);closeModal();setTimeout(()=>openDossier(n),50)},submitBtn());
+  `<p class="full note" style="margin:0">La date ATA (Arrivée navire) et la fin de franchise ne sont pas saisies à la création. Vous confirmerez l’arrivée effective du navire dès l’accostage au port (applicable en un clic à tous les TC du dossier).</p>`,
+  isAddingToExisting ? 'Ajouter les TC au dossier' : 'Créer le dossier',
+  (data, form) => {
+   const e = req(data, ['num', 'bl', 'lam', 'D2']);
+   if (data.D2 && data.D2 < TODAY_ISO) e.D2 = 'Aucune date antérieure ne doit être saisie.';
+
+   const numClean = (data.num || '').trim().toUpperCase();
+   const otClean = (data.ot || '').trim().toUpperCase();
+   const rows = [...form.querySelectorAll('.tc-row')];
+   const tcErrEl = form.querySelector('#tcRowsErr');
+   if (tcErrEl) tcErrEl.textContent = '';
+
+   const parsedTcs = [];
+   const seenConts = new Set();
+   let tcErrorMsg = '';
+
+   for (let i = 0; i < rows.length; i++) {
+    const contIn = rows[i].querySelector('.tc-cont-in');
+    const qtyIn = rows[i].querySelector('.tc-qty-in');
+    const contVal = (contIn?.value || '').trim().toUpperCase();
+    const qtyVal = +(qtyIn?.value ?? 0);
+
+    if (!contVal) { tcErrorMsg = `Conteneur #${i + 1} : veuillez saisir le N° Conteneur (TC).`; break; }
+    if (!/^[A-Za-z]{4}\d{7}$/.test(contVal)) { tcErrorMsg = `Conteneur #${i + 1} (${contVal}) : format attendu 4 lettres + 7 chiffres (ex. MSCU0012345).`; break; }
+    if (seenConts.has(contVal)) { tcErrorMsg = `Doublon dans votre saisie : le conteneur ${contVal} est saisi deux fois.`; break; }
+    if ((S.dossiers || []).some(x => x.num.toUpperCase() === numClean && x.cont.toUpperCase() === contVal)) {
+     tcErrorMsg = `Le conteneur ${contVal} existe déjà dans le dossier ${numClean}.`; break;
+    }
+    if (!Number.isInteger(qtyVal) || qtyVal <= 0) { tcErrorMsg = `Conteneur #${i + 1} (${contVal}) : quantité de palettes invalide.`; break; }
+
+    seenConts.add(contVal);
+    parsedTcs.push({ cont: contVal, qty: qtyVal });
+   }
+
+   if (!parsedTcs.length && !tcErrorMsg) tcErrorMsg = 'Ajoutez au moins un conteneur (TC).';
+   if (tcErrorMsg) {
+    if (tcErrEl) tcErrEl.textContent = '⚠️ ' + tcErrorMsg;
+    e._tc = tcErrorMsg;
+   }
+   if (Object.keys(e).length) return e;
+
+   const existingCount = (S.dossiers || []).filter(x => x.num.toUpperCase() === numClean).length;
+   const multi = parsedTcs.length > 1 || existingCount > 0;
+   const totalPal = parsedTcs.reduce((a, x) => a + x.qty, 0);
+   if (numClean === ('GT-2026-' + nextSeq)) S.seq.GT = nextSeq;
+
+   save(`Dossier ${numClean} enregistré (${parsedTcs.length} TC · ${n0(totalPal)} palettes${otClean ? ' · OT ' + otClean : ''}).`, () => {
+    let firstId = null;
+    parsedTcs.forEach((tc, idx) => {
+     const dId = multi || (S.dossiers || []).some(x => x.id === numClean) ? `${numClean}__${tc.cont}` : numClean;
+     if (idx === 0) firstId = dId;
+     const d = {
+      id: dId,
+      num: numClean,
+      ot: otClean,
+      site: curSite(),
+      cont: tc.cont,
+      bl: data.bl.trim(),
+      lam: data.lam,
+      qty: tc.qty,
+      total: tc.qty,
+      trans: '',
+      status: 'Ouvert',
+      createdBy: S.me,
+      createdAt: nowISO(),
+      updatedBy: S.me,
+      updatedAt: nowISO(),
+      comments: [],
+      D1: prefill?.D1 || '',
+      D2: data.D2,
+      D3: prefill?.D3 || '',
+      D4: '', D5: '', D6: '', D7: '', D8: ''
+     };
+     if (data.c?.trim()) d.comments.push({ id: 'c' + Date.now() + idx, author: S.me, t: nowISO(), text: data.c.trim(), history: [] });
+     S.dossiers.unshift(d);
+    });
+    audit('Création de dossier Transit', numClean, `${parsedTcs.length} TC (${parsedTcs.map(x => x.cont).join(', ')}) · OT: ${otClean || '—'} · ${data.bl.trim()} · ${data.lam} · ${totalPal} palettes`);
+    closeModal();
+    if (firstId) setTimeout(() => openDossier(firstId), 50);
+   }, submitBtn());
+  },
+  { wide: true }
+ );
+
+ // Liaison dynamique du bouton "+ Ajouter un TC" et de la suppression de ligne
+ setTimeout(() => {
+  const listEl = $('#tcRowsList');
+  const addBtn = $('#btnAddTcRow');
+  const sumBadge = $('#tcSummaryBadge');
+  if (!listEl || !addBtn) return;
+
+  const updateTcUi = () => {
+   const rows = [...listEl.querySelectorAll('.tc-row')];
+   let sumPal = 0;
+   rows.forEach((row, i) => {
+    const lbl = row.querySelector('label');
+    if (lbl) lbl.innerHTML = `N° Conteneur (TC) #${i + 1} <span class="req">*</span>`;
+    const delBtn = row.querySelector('.tc-del-btn');
+    if (delBtn) delBtn.style.visibility = rows.length > 1 ? 'visible' : 'hidden';
+    sumPal += +(row.querySelector('.tc-qty-in')?.value || 0);
+   });
+   if (sumBadge) sumBadge.textContent = `${rows.length} TC · ${n0(sumPal)} palettes`;
+  };
+
+  addBtn.addEventListener('click', () => {
+   const idx = listEl.querySelectorAll('.tc-row').length;
+   const div = document.createElement('div');
+   div.innerHTML = renderTcRow(idx, '', 140).trim();
+   listEl.appendChild(div.firstElementChild);
+   updateTcUi();
+   listEl.lastElementChild?.querySelector('.tc-cont-in')?.focus();
   });
+
+  listEl.addEventListener('click', ev => {
+   const del = ev.target.closest('.tc-del-btn');
+   if (!del) return;
+   if (listEl.querySelectorAll('.tc-row').length <= 1) return;
+   del.closest('.tc-row')?.remove();
+   updateTcUi();
+  });
+
+  listEl.addEventListener('input', updateTcUi);
+  updateTcUi();
+ }, 40);
 }
+
+function addTcToDossier(id){
+ const d = (S.dossiers || []).find(x => x.id === id);
+ if (!d) return;
+ newDossier({ num: d.num, ot: d.ot || '', bl: d.bl || '', lam: d.lam || '', D2: d.D2 || iso(2), D3: d.D3 || '', D1: d.D1 || '' });
+}
+
 function editInit(id){
  if(!guard('transit'))return;
  const d=S.dossiers.find(x=>x.id===id);if(!d)return;
  if(d.D3){toast('Modification refusée : l’arrivée du navire (Date ATA) est déjà confirmée, ces informations sont verrouillées.','bad');return}
- openModal(`Modifier les informations initiales · ${d.num}`,
-  fld('Dossier','num','text',{req:1,value:d.num})+
+ openModal(`Modifier les informations initiales · ${d.num} (${d.cont})`,
+  fld('N° Dossier (obligatoire)','num','text',{req:1,value:d.num})+
+  fld('N° OT (Ordre de Transit)','ot','text',{value:d.ot||'',ph:'Ex. OT-2026-045'})+
   fld('N° Conteneur(TC)','cont','text',{req:1,value:d.cont})+
   fld('N° Bon de Livraison','bl','text',{req:1,value:d.bl})+
   fld('Armateur','lam','select',{req:1,options:armateursList(),value:d.lam})+
@@ -4888,56 +5057,60 @@ function editInit(id){
     <span>ℹ️ <b>Fin de franchise calculée :</b></span>
     <span id="previewFranchise" style="font-weight:700;color:var(--muted)">En attente d’arrivée navire (ATA + 21j)</span>
    </div>`+
-  `<p class="note">La date ATA (Arrivée navire) et la fin de franchise ne sont pas saisies ici : l’arrivée effective du navire (ATA) sera confirmée séparément dès l’accostage pour calculer les 21 jours de franchise.</p>`,
+  `<p class="full note">La date ATA (Arrivée navire) et la fin de franchise ne sont pas saisies ici : l’arrivée effective du navire (ATA) sera confirmée séparément dès l’accostage pour calculer les 21 jours de franchise.</p>`,
   'Enregistrer',data=>{
    const e=req(data,['num','cont','bl','lam','D2']);
-   const newNum=data.num?.trim();
-   if(newNum&&newNum.toLowerCase()!==d.num.toLowerCase()&&S.dossiers.some(x=>x.num.toLowerCase()===newNum.toLowerCase()))e.num='Ce numéro de dossier existe déjà.';
-   if(data.cont&&!/^[A-Za-z]{4}\d{7}$/.test(data.cont.trim()))e.cont='Format attendu : 4 lettres et 7 chiffres.';
+   const newNum=data.num?.trim().toUpperCase();
+   const newCont=data.cont?.trim().toUpperCase();
+   if(newNum&&newCont&&S.dossiers.some(x=>x.id!==d.id&&x.num.toUpperCase()===newNum&&x.cont.toUpperCase()===newCont))e.cont='Ce conteneur existe déjà dans ce numéro de dossier.';
+   if(data.cont&&!/^[A-Za-z]{4}\d{7}$/.test(newCont))e.cont='Format attendu : 4 lettres et 7 chiffres.';
    if(data.D2&&data.D2<TODAY_ISO)e.D2='Aucune date antérieure ne doit être saisie.';
    if(Object.keys(e).length)return e;
-   save(`Informations initiales de ${newNum} mises à jour.`,()=>{
-    const oldNum=d.num;
+   save(`Informations initiales de ${newNum} (${newCont}) mises à jour.`,()=>{
     const q=+(data.qty??0);if(Number.isInteger(q)&&q>0){d.qty=q;d.total=q;if(d.depotage)d.depotage.total=q;}
-    d.id=newNum;d.num=newNum;d.cont=data.cont.trim().toUpperCase();d.bl=data.bl.trim();d.lam=data.lam;d.D2=data.D2;d.D3='';d.D1='';
+    d.num=newNum;d.ot=(data.ot||'').trim().toUpperCase();d.cont=newCont;d.bl=data.bl.trim();d.lam=data.lam;d.D2=data.D2;d.D3='';d.D1='';
     d.updatedAt=nowISO();d.updatedBy=S.me;
-    audit('Modification infos initiales',newNum,`ETA: ${fmt(d.D2)} · ATA: En attente · Franchise: En attente`);closeModal();setTimeout(()=>openDossier(d.id),50)},submitBtn());
-  });
+    audit('Modification infos initiales',newNum,`OT: ${d.ot||'—'} · TC: ${d.cont} · ETA: ${fmt(d.D2)}`);closeModal();setTimeout(()=>openDossier(d.id),50)},submitBtn());
+  },{wide:true});
 }
 function confirmArrival(id){
  if(!guard('transit'))return;
  const d=S.dossiers.find(x=>x.id===id);if(!d)return;
  if(d.D3){toast('L’arrivée du navire (Date ATA) est déjà confirmée.','bad');return}
- openModal(`Confirmer l’arrivée du navire (Date ATA) · ${d.num}`,
+ const siblingPending=(S.dossiers||[]).filter(x=>x.id!==d.id&&x.num===d.num&&!x.D3);
+ openModal(`Confirmer l’arrivée du navire (Date ATA) · ${d.num} (${d.cont})`,
   fld('Date ATA (Arrivée navire)','D3','date',{req:1,value:TODAY_ISO,max:TODAY_ISO})+
   `<div class="full" style="background:var(--surface-2);border:1px dashed var(--blue);border-radius:8px;padding:10px 14px;font-size:13px;display:flex;align-items:center;justify-content:space-between;margin:4px 0 8px">
     <span>ℹ️ <b>Fin de franchise calculée :</b></span>
     <span id="previewFranchise" style="font-weight:700;color:var(--blue)"><b>${fmt(addDays(TODAY_ISO,21))}</b> (ATA + 21 jours)</span>
    </div>`+
+  (siblingPending.length ? `<label class="full" style="display:flex;align-items:center;gap:8px;padding:10px 12px;background:#EFF6FF;border:1px solid #93C5FD;border-radius:8px;font-size:13px;font-weight:700;color:#1E3A8A;cursor:pointer">
+    <input type="checkbox" name="applyAllTc" value="1" checked style="width:16px;height:16px;accent-color:#2563EB">
+    <span>📦 Appliquer également cette date ATA aux ${siblingPending.length} autre${siblingPending.length>1?'s':''} TC du dossier ${esc(d.num)} (${siblingPending.map(x=>x.cont).join(', ')})</span>
+   </label>` : '')+
   `<p class="full note" style="margin:0">On ne renseigne pas la date de franchise : elle se calcule automatiquement en ajoutant <b>21 jours</b> à la date d’arrivée effective du navire (ATA). Une fois confirmée, les informations initiales seront verrouillées et le suivi quotidien débutera par la « Mise en livraison ».</p>`,
   'Confirmer l’arrivée (ATA) et verrouiller',data=>{
    const ata=data.D3||TODAY_ISO;
    const finFranchise=addDays(ata,21);
-   save(`Arrivée du navire (ATA) confirmée au ${fmt(ata)} pour ${d.num}. Fin de franchise calculée au ${fmt(finFranchise)} (ATA + 21 jours).`,()=>{
-    d.D3=ata;
-    d.D1=finFranchise;
-    d.updatedAt=nowISO();d.updatedBy=S.me;
-    audit('Arrivée navire confirmée (ATA)',d.num,`ATA: ${fmt(d.D3)} · Fin franchise (21j): ${fmt(d.D1)} · infos verrouillées`);
-    closeModal();setTimeout(()=>openDossier(d.id,false),50)},submitBtn());
+   const targets = (siblingPending.length && data.applyAllTc) ? [d, ...siblingPending] : [d];
+   save(`Arrivée navire (ATA) confirmée au ${fmt(ata)} pour ${targets.length} TC · Fin de franchise : ${fmt(finFranchise)}.`,()=>{
+    targets.forEach(t => {
+     t.D3=ata;
+     t.D1=finFranchise;
+     t.updatedAt=nowISO();t.updatedBy=S.me;
+    });
+    audit('Confirmation arrivée navire (ATA)',d.num,`${targets.map(t=>t.cont).join(', ')} · ATA: ${fmt(ata)} · Fin de franchise: ${fmt(finFranchise)}`);
+    closeModal();
+   },submitBtn());
   });
- const f=$('#mform');
- if(f){
-  const upd=()=>{
-   const a=f.querySelector('input[name="D3"]')?.value;
-   const p=f.querySelector('#previewFranchise');
-   if(p&&a) p.innerHTML=`<b>${fmt(addDays(a,21))}</b> (ATA + 21 jours)`;
-  };
-  f.addEventListener('change',ev=>{if(ev.target.name==='D3')upd()});
-  f.addEventListener('input',ev=>{if(ev.target.name==='D3')upd()});
- }
+ setTimeout(()=>{
+  const inp=$('#mform [name="D3"]');
+  if(inp)inp.addEventListener('change',()=>{
+   const prev=$('#previewFranchise');
+   if(prev&&inp.value)prev.innerHTML=`<b>${fmt(addDays(inp.value,21))}</b> (ATA + 21 jours)`;
+  });
+ },40);
 }
-
-/* ===================== Entrepôt ===================== */
 function dailyProdStats(dateIso=TODAY_ISO,site=curSite()){
  const d=dateIso||TODAY_ISO;
  const lavs=siteLavages(site).filter(l=>(l.dateOp||l.date?.slice(0,10))===d);
@@ -5464,7 +5637,7 @@ function vEntrepot(){
      <button class="btn small" data-act="viewTransfertBon" data-id="${t.id}" title="Afficher les détails du transfert">Détails</button>
     </td>
    </tr>`;
-  }).join('')||'<tr><td colspan="10" class="empty">Aucun transfert inter-sites enregistré.</td></tr>'}
+  }).join('')||'<tr><td colspan="11" class="empty">Aucun transfert inter-sites enregistré.</td></tr>'}
   </tbody></table></div>`;
  }
  if(ent==='receptions')body=historyRecTable();
@@ -6895,7 +7068,7 @@ function renderTransportSynthese(cS = curSite()){
          <td><b>${fmt(t.arrR)||'—'}</b></td>
          <td>${(t.incidents||[]).length ? t.incidents.map((inc,idx)=>`<div style="font-size:12px;color:var(--bad);margin-bottom:2px">⚠️ <b>Incident ${idx+1} :</b> ${esc(inc)}</div>`).join('') : '<span class="muted" style="font-size:12px">Aucun</span>'}</td>
         </tr>`;
-      }).join('') : `<tr><td colspan="10" class="empty">Aucun transport réalisé dans l’historique.</td></tr>`}
+      }).join('') : `<tr><td colspan="11" class="empty">Aucun transport réalisé dans l’historique.</td></tr>`}
      </tbody>
     </table>
    </div>
@@ -7920,14 +8093,16 @@ function normalizeInvoicesCategory(){
 
 let facSel = { transit: new Set(), entrepot: new Set(), transport: new Set() };
 
-function getInvoiceForDossier(dNum){
+function getInvoiceForDossier(dNum, dId = null, dCont = null){
   normalizeInvoicesCategory();
-  return (S.invoices||[]).find(i =>
-    (i.category==='transit' || !i.category) && (
-      i.dossier === dNum ||
-      (Array.isArray(i.groupedRefs) && i.groupedRefs.includes(dNum))
-    )
-  );
+  return (S.invoices||[]).find(i => {
+    if (i.category !== 'transit' && i.category) return false;
+    if (dId && (i.dossierId === dId || (Array.isArray(i.groupedIds) && i.groupedIds.includes(dId)))) return true;
+    if (dCont && i.cont && i.cont === dCont) return true;
+    if (!i.dossierId && !i.cont && (i.dossier === dNum || (Array.isArray(i.groupedRefs) && i.groupedRefs.includes(dNum)))) return true;
+    if (dId && Array.isArray(i.groupedRefs) && i.groupedRefs.includes(dId)) return true;
+    return false;
+  });
 }
 
 function getInvoiceForTransport(tId, itr){
@@ -8169,7 +8344,7 @@ function vFacturation() {
   // 1. Transit pipeline
   const allSiteDoss = siteDossiers(cS);
   const transitCompleted = allSiteDoss.filter(d => Boolean(d.D6 || d.status === 'Clôturé' || d.depotage));
-  const transitPending = transitCompleted.filter(d => !getInvoiceForDossier(d.num));
+  const transitPending = transitCompleted.filter(d => !getInvoiceForDossier(d.num, d.id, d.cont));
   const transitInvoiced = allInvoices.filter(i => (i.category === 'transit' || (!i.category && !i.transportId && !i.reparationId)));
 
   // 2. Entrepôt pipeline
@@ -8198,7 +8373,7 @@ function vFacturation() {
   }
 
   // Synchronisation de la sélection multiple avec les dossiers actuellement en attente
-  const pendingIds = pendingList.map(item => facSub === 'transit' ? item.num : item.id);
+  const pendingIds = pendingList.map(item => item.id);
   const pendingIdSet = new Set(pendingIds);
   if (!facSel[facSub]) facSel[facSub] = new Set();
   for (const id of [...facSel[facSub]]) {
@@ -8323,12 +8498,12 @@ function vFacturation() {
           const dDate = d.D6 || d.depotage?.date || d.D5 || d.D3 || TODAY_ISO;
           const delaiAttente = calcDelaiFacture(dDate, TODAY_ISO) || 0;
           const client = d.client || (d.trans?.includes('SKCI') ? 'SKCI' : 'Client Transit');
-          const isChk = facSel.transit.has(d.num);
-          return `<tr style="cursor:pointer;${isChk ? 'background:#EFF6FF' : ''}" data-act="facturerDossierTransit" data-id="${d.num}" title="Cliquer pour facturer ce dossier ou cocher pour une facturation groupée">
+          const isChk = facSel.transit.has(d.id);
+          return `<tr style="cursor:pointer;${isChk ? 'background:#EFF6FF' : ''}" data-act="facturerDossierTransit" data-id="${d.id}" title="Cliquer pour facturer ce dossier ou cocher pour une facturation groupée">
            <td style="text-align:center" onclick="event.stopPropagation()">
-            <input type="checkbox" data-fac-sel="transit" data-fac-id="${esc(d.num)}" ${isChk ? 'checked' : ''} style="width:16px;height:16px;cursor:pointer;accent-color:#2563EB">
+            <input type="checkbox" data-fac-sel="transit" data-fac-id="${esc(d.id)}" ${isChk ? 'checked' : ''} style="width:16px;height:16px;cursor:pointer;accent-color:#2563EB">
            </td>
-           <td><button class="refchip" style="border:0;background:none;color:var(--blue);font-weight:700;cursor:pointer;padding:0" data-act="facturerDossierTransit" data-id="${esc(d.num)}">${esc(d.num)}</button></td>
+           <td><button class="refchip" style="border:0;background:none;color:var(--blue);font-weight:700;cursor:pointer;padding:0" data-act="facturerDossierTransit" data-id="${esc(d.id)}">${esc(d.num)}</button></td>
            <td><b class="num" style="color:#1E1B4B;font-size:14px">${esc(d.cont)}</b></td>
            <td><b>${esc(d.lam||'—')}</b><br><small class="muted">${esc(d.bl||'—')}</small></td>
            <td><b style="color:#059669">${fmt(dDate)}</b></td>
@@ -8337,10 +8512,10 @@ function vFacturation() {
            <td><b>${esc(client)}</b></td>
            <td><span class="badge b-ok">✓ Dépotage validé</span></td>
            <td style="white-space:nowrap">
-            <button class="btn small primary${lockCls('facturation')}" data-act="facturerDossierTransit" data-id="${d.num}">Facturer</button>
+            <button class="btn small primary${lockCls('facturation')}" data-act="facturerDossierTransit" data-id="${d.id}">Facturer</button>
            </td>
           </tr>`;
-         }).join('') || '<tr><td colspan="10" class="empty">Tous les dossiers de transit clôturés ont été facturés !</td></tr>'
+         }).join('') || '<tr><td colspan="11" class="empty">Tous les dossiers de transit clôturés ont été facturés !</td></tr>'
        ) : facSub==='entrepot' ? (
          pendingList.map(r => {
           const isSwap = r.kind === 'DOOR SWAP';
@@ -8363,7 +8538,7 @@ function vFacturation() {
             <button class="btn small primary${lockCls('facturation')}" data-act="facturerEntrepot" data-id="${r.id}">Facturer</button>
            </td>
           </tr>`;
-         }).join('') || '<tr><td colspan="10" class="empty">Toutes les opérations de DOOR SWAP et Soudure ont été facturées !</td></tr>'
+         }).join('') || '<tr><td colspan="11" class="empty">Toutes les opérations de DOOR SWAP et Soudure ont été facturées !</td></tr>'
        ) : (
          pendingList.map(t => {
           const pln = (S.planifications||[]).find(p => p.transport === t.id);
@@ -8389,7 +8564,7 @@ function vFacturation() {
             <button class="btn small primary${lockCls('facturation')}" data-act="facturerTransport" data-id="${t.id}">Facturer</button>
            </td>
           </tr>`;
-         }).join('') || '<tr><td colspan="10" class="empty">Toutes les livraisons de transport effectuées ont été facturées !</td></tr>'
+         }).join('') || '<tr><td colspan="11" class="empty">Toutes les livraisons de transport effectuées ont été facturées !</td></tr>'
        )}
       </tbody>
      </table>
@@ -8686,9 +8861,9 @@ function facturerGroupe(cat = facSub){
   if(cat === 'transit'){
     catLabel = 'Transit Maritime'; catIcon = '🚢';
     const doss = siteDossiers(cS);
-    items = ids.map(id => doss.find(x => x.num === id || x.id === id)).filter(Boolean).map(d => ({
-      id: d.num,
-      ref: d.num,
+    items = ids.map(id => doss.find(x => x.id === id || x.num === id)).filter(Boolean).map(d => ({
+      id: d.id,
+      ref: d.num + (doss.filter(x => x.num === d.num).length > 1 ? " (" + d.cont + ")" : ""),
       sub: `TC ${d.cont} · ${d.lam || '—'} · B/L ${d.bl || '—'}`,
       opDate: d.D6 || d.depotage?.date || d.D5 || d.D3 || TODAY_ISO,
       qty: d.depotage?.total || d.qty || 140,
@@ -8803,6 +8978,7 @@ function facturerGroupe(cat = facSub){
           category: cat,
           isGrouped: true,
           groupedRefs: refs,
+          groupedIds: items.map(x => x.id),
           groupedItems: items.map(x => ({ id: x.id, ref: x.ref, sub: x.sub, opDate: x.opDate, qty: x.qty, client: x.client })),
           dossier: refs.join(', '),
           date: data.date,
@@ -8893,13 +9069,13 @@ function editGroupedInvoice(invId){
 function facturerDossierTransit(num){
   if(!guard('facturation')) return;
   const cS = curSite(), sObj = curSiteObj();
-  const d = siteDossiers(cS).find(x => x.num === num || x.id === num);
+  const d = siteDossiers(cS).find(x => x.id === num || x.num === num);
   if(!d){ toast('Dossier de transit introuvable.','bad'); return; }
 
   const dDate = d.D6 || d.depotage?.date || d.D5 || d.D3 || TODAY_ISO;
   const qDep = d.depotage?.total || d.qty || 140;
   const client = d.client || (d.trans?.includes('SKCI') ? 'SKCI' : 'SKCI');
-  const existingInv = getInvoiceForDossier(d.num);
+  const existingInv = getInvoiceForDossier(d.num, d.id, d.cont);
 
   S.seq.FAC = (S.seq.FAC || 5) + 1;
   const defFacNum = existingInv ? existingInv.num : (cS === 'sanpedro' ? 'FAC-SP-2026-' + String(S.seq.FAC).padStart(2, '0') : 'FAC-2026-' + String(S.seq.FAC).padStart(3, '0'));
@@ -10913,7 +11089,7 @@ function newUser(){
 
 /* ===================== Recherche globale ===================== */
 function search(q){q=q.trim().toLowerCase();const r=$('#results');if(q.length<2){r.classList.remove('open');return}
- const items=[...S.dossiers.filter(d=>[d.num,d.cont,d.bl].join(' ').toLowerCase().includes(q)).map(d=>({k:'Dossier',t:d.num,s:`${d.cont} · ${d.bl}`,go:()=>{goTab('transit');openDossier(d.id)}})),
+ const items=[...S.dossiers.filter(d=>[d.num,d.ot||'',d.cont,d.bl].join(' ').toLowerCase().includes(q)).map(d=>({k:'Dossier',t:d.num,s:`${d.ot?'OT '+d.ot+' · ':''}${d.cont} · ${d.bl}`,go:()=>{goTab('transit');openDossier(d.id)}})),
   ...S.transports.filter(t=>[t.id,t.veh,t.trans,t.to].join(' ').toLowerCase().includes(q)).map(t=>({k:'Suivi Transport',t:t.id,s:`${t.trans} · ${t.to} (${t.status})`,go:()=>{lvSub='suivi';trFilter='Tous';goTab('livraisons')}})),
   ...(S.planifications||[]).filter(p=>[p.id,p.to,p.trans,p.veh,p.driver].join(' ').toLowerCase().includes(q)).map(p=>({k:'Planification',t:p.id,s:`${p.to} · ${p.qty} palettes (${p.status})`,go:()=>{lvSub='planification';plnFilter='Tous';goTab('livraisons')}})),
   ...S.deliveries.filter(l=>[l.id,l.itr,l.po,l.to].filter(Boolean).join(' ').toLowerCase().includes(q)).map(l=>({k:'Livraison',t:l.id,s:`${l.itr?l.itr+' · ':''}${l.qty} palettes · ${l.status}`,go:()=>{lvSub='livraisons';lvFilter='Tous';goTab('livraisons')}})),
@@ -10970,7 +11146,7 @@ document.addEventListener('click',e=>{
  if(e.target.closest('[data-fac-sel],[data-fac-sel-all]'))return;
  const a=e.target.closest('[data-act]');if(!a)return;const id=a.dataset.id;
  const A={
-  closeDrawer,closeModal,newDossier,newMove,inventaire,newLavage,openDossier:()=>openDossier(id,false),
+  closeDrawer,closeModal,newDossier,newMove,inventaire,newLavage,openDossier:()=>openDossier(id,false),addTcToDossier:()=>addTcToDossier(id),
   openLoginModal:()=>openLoginModal(),
   logout:()=>{S.me='guest';persist();toast('Déconnexion effectuée. Mode consultation libre actif.','info');render();},
   newTransfertInterSite:()=>newTransfertInterSite(),
@@ -10984,7 +11160,7 @@ document.addEventListener('click',e=>{
   finishReparation:()=>finishReparation(id),
   commentMove:()=>commentMove(id),
   newTransport,newDemandeTransport,newDestination,newLivraison,newOperateur,newConv,selectDossierChat:()=>selectDossierChat(),openChatOp:()=>{closeModal();openConvFor(a.dataset.op, a.dataset.acttype);},goTabEntrepot:()=>{ent='stock';goTab('entrepot');},goTransportTab:()=>{lvSub='suivi';goTab('transport');},newUser,newDriver,
-  facturerDossierTransit:()=>facturerDossierTransit(id),facturerTransport:()=>facturerTransport(id),facturerEntrepot:()=>facturerEntrepot(id),facturerGroupe:()=>facturerGroupe(facSub),editGroupedInvoice:()=>editGroupedInvoice(id),viewFactureDetail:()=>viewFactureDetail(id),clearFacSel:()=>{facSel[facSub].clear();render();},selectAllFac:()=>{const cS=curSite();normalizeInvoicesCategory();const list=facSub==='transit'?siteDossiers(cS).filter(d=>Boolean(d.D6||d.status==='Clôturé'||d.depotage)&&!getInvoiceForDossier(d.num)).map(d=>d.num):facSub==='entrepot'?siteReparations(cS).filter(r=>(r.kind==='DOOR SWAP'||r.kind==='Soudure')&&!getInvoiceForReparation(r.id,r.lot)).map(r=>r.id):siteTransports(cS).filter(t=>Boolean(t.arrR||['Livré','Clôturé'].includes(t.status)||t.shipped)&&!getInvoiceForTransport(t.id,t.itr)).map(t=>t.id);facSel[facSub]=new Set(list);render();},validerRecouvrement:()=>validerRecouvrement(id),goRecouvrementSub:()=>{recSub=a.dataset.sub||'transit';goTab('recouvrement')},newInvoice:()=>newInvoice(id),viewInvoice:()=>viewInvoice(id),newPayment:()=>newPayment(id),newRelance:()=>newRelance(id),printRecouvrement,
+  facturerDossierTransit:()=>facturerDossierTransit(id),facturerTransport:()=>facturerTransport(id),facturerEntrepot:()=>facturerEntrepot(id),facturerGroupe:()=>facturerGroupe(facSub),editGroupedInvoice:()=>editGroupedInvoice(id),viewFactureDetail:()=>viewFactureDetail(id),clearFacSel:()=>{facSel[facSub].clear();render();},selectAllFac:()=>{const cS=curSite();normalizeInvoicesCategory();const list=facSub==='transit'?siteDossiers(cS).filter(d=>Boolean(d.D6||d.status==='Clôturé'||d.depotage)&&!getInvoiceForDossier(d.num, d.id, d.cont)).map(d=>d.id):facSub==='entrepot'?siteReparations(cS).filter(r=>(r.kind==='DOOR SWAP'||r.kind==='Soudure')&&!getInvoiceForReparation(r.id,r.lot)).map(r=>r.id):siteTransports(cS).filter(t=>Boolean(t.arrR||['Livré','Clôturé'].includes(t.status)||t.shipped)&&!getInvoiceForTransport(t.id,t.itr)).map(t=>t.id);facSel[facSub]=new Set(list);render();},validerRecouvrement:()=>validerRecouvrement(id),goRecouvrementSub:()=>{recSub=a.dataset.sub||'transit';goTab('recouvrement')},newInvoice:()=>newInvoice(id),viewInvoice:()=>viewInvoice(id),newPayment:()=>newPayment(id),newRelance:()=>newRelance(id),printRecouvrement,
   validerStockPlanif:()=>validerStockPlanif(id),
   confirmerCamionPlanif:()=>confirmerCamionPlanif(id),
   goSuiviTransports:()=>{lvSub='suivi';goTab('livraisons')},
@@ -11082,7 +11258,7 @@ document.addEventListener('click',e=>{
    openModal(`Clôturer ${d.num} ?`,`<p class="full" style="margin:0">Les modifications ordinaires seront bloquées. L’historique reste consultable et le dossier peut être rouvert par un utilisateur autorisé.</p>`,'Clôturer le dossier',()=>{save(`${d.num} clôturé.`,()=>{d.status='Clôturé';d.updatedAt=nowISO();d.updatedBy=S.me;audit('Clôture de dossier',d.num,`Délai ${x.n} j (${x.app})`);closeModal();setTimeout(()=>openDossier(id),30)},submitBtn())})},
   reopen:()=>{if(!guard('transit'))return;const d=S.dossiers.find(x=>x.id===id);save(`${d.num} rouvert.`,()=>{d.status='Ouvert';d.updatedAt=nowISO();d.updatedBy=S.me;audit('Réouverture',d.num,'');setTimeout(()=>openDossier(id),30)},a)},
   openConv:()=>{closeDrawer();openConvFor(a.dataset.dossier)},
-  copyFiche:()=>{const d=S.dossiers.find(x=>x.id===id),x=delay(d);const t=`Dossier : ${d.num}\nN° Conteneur (TC) : ${d.cont}\nN° Bon de Livraison : ${d.bl}\nArmateur : ${d.lam}\nETA Navire : ${fmt(d.D2)||'non renseignée'}\nDate ATA (Arrivée navire) : ${fmt(d.D3)||'En attente'}\nFin de franchise (ATA + 21j) : ${fmt(d.D1)||'non renseignée'}\nMise en livraison : ${fmt(d.D4)||'non renseignée'}\nTransporteur : ${d.trans||'non renseigné'}\nDate de réception : ${fmt(d.D5)||'non renseignée'}\nDate de dépotage : ${fmt(d.D6)||'non renseignée'}\nMail de récupération : ${fmt(d.D7)||'non renseignée'}\nDate de récupération : ${fmt(d.D8)||'non renseignée'}\nStatut : ${x.label}\nAppréciation : ${x.app||'En attente'}${x.n!=null?' ('+x.n+' j)':''}\nGénéré le ${fmt(TODAY_ISO)}`;
+  copyFiche:()=>{const d=S.dossiers.find(x=>x.id===id),x=delay(d);const t=`Dossier : ${d.num}\nN° OT (Ordre de Transit) : ${d.ot||'non renseigné'}\nN° Conteneur (TC) : ${d.cont}\nN° Bon de Livraison : ${d.bl}\nArmateur : ${d.lam}\nETA Navire : ${fmt(d.D2)||'non renseignée'}\nDate ATA (Arrivée navire) : ${fmt(d.D3)||'En attente'}\nFin de franchise (ATA + 21j) : ${fmt(d.D1)||'non renseignée'}\nMise en livraison : ${fmt(d.D4)||'non renseignée'}\nTransporteur : ${d.trans||'non renseigné'}\nDate de réception : ${fmt(d.D5)||'non renseignée'}\nDate de dépotage : ${fmt(d.D6)||'non renseignée'}\nMail de récupération : ${fmt(d.D7)||'non renseignée'}\nDate de récupération : ${fmt(d.D8)||'non renseignée'}\nStatut : ${x.label}\nAppréciation : ${x.app||'En attente'}${x.n!=null?' ('+x.n+' j)':''}\nGénéré le ${fmt(TODAY_ISO)}`;
    (navigator.clipboard?.writeText(t)||Promise.reject()).then(()=>toast('Fiche copiée dans le presse-papiers.','ok')).catch(()=>toast('Copie impossible dans ce navigateur.','bad'))},
   exportJSON:()=>{
    try {
@@ -11128,7 +11304,7 @@ document.addEventListener('change',e=>{
   if(!e.target.checked){ facSel[cat]=new Set(); }
   else {
    const cS=curSite(); normalizeInvoicesCategory();
-   const list = cat==='transit' ? siteDossiers(cS).filter(d=>Boolean(d.D6||d.status==='Clôturé'||d.depotage)&&!getInvoiceForDossier(d.num)).map(d=>d.num)
+   const list = cat==='transit' ? siteDossiers(cS).filter(d=>Boolean(d.D6||d.status==='Clôturé'||d.depotage)&&!getInvoiceForDossier(d.num, d.id, d.cont)).map(d=>d.id)
      : cat==='entrepot' ? siteReparations(cS).filter(r=>(r.kind==='DOOR SWAP'||r.kind==='Soudure')&&!getInvoiceForReparation(r.id,r.lot)).map(r=>r.id)
      : siteTransports(cS).filter(t=>Boolean(t.arrR||['Livré','Clôturé'].includes(t.status)||t.shipped)&&!getInvoiceForTransport(t.id,t.itr)).map(t=>t.id);
    facSel[cat]=new Set(list);
